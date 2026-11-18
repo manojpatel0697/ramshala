@@ -342,8 +342,11 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 4px rgba(11,110,79,.12)
 .billtg{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:10px;width:fit-content;margin:0 auto 28px}
 .billtg button{border:none;background:transparent;padding:8px 16px;border-radius:8px;font-weight:500;color:var(--grey);display:flex;gap:6px;align-items:center}
 .billtg button.on{background:#fff;color:var(--ink);box-shadow:var(--sh)}
-.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;align-items:start}
-.plan{background:#fff;border:1px solid var(--line);border-radius:20px;padding:26px;position:relative}
+.plans{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-items:start}
+.plan .pr b{font-size:34px}
+@media(max-width:1200px){.plans{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){.plans{grid-template-columns:1fr}}
+.plan{background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px;position:relative}
 .plan.pop{border:2px solid var(--pri);box-shadow:var(--sh2)}
 .plan .popb{position:absolute;top:-12px;left:26px;background:var(--pri);color:#fff;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px}
 .plan h3{font-size:20px}
@@ -712,15 +715,17 @@ const FEATS=[['mic','Marks by voice','Teachers say "10th A maths, Rahul 42, Priy
  ['print','Report cards & registers','Progress reports with remarks, monthly attendance registers and pending-fee lists, ready to print.','a'],
  ['grid','Timetable, tests & notices','Weekly timetable, scheduled tests and notices that parents can ask for any time.','']];
 const PLANS=[
- {id:'starter',name:'Starter',m:399,y:3990,range:'Up to 100 students',max:100,tag:'For home tuitions & small centres',lim:{students:100,teachers:3,branches:1,chats:500},
-  f:['Up to 100 students · 3 teacher logins','Marks & attendance by voice or tap','Fees, numbered receipts & fee sheets (PDF)','Parent WhatsApp AI · 500 chats/month','Notices, timetable & test schedule','Marks-sheet photos kept 6 months','Self-serve setup with video guides','WhatsApp support, Mon–Sat']},
+ {id:'starter',name:'Starter',m:399,y:3990,range:'Up to 50 students',max:50,tag:'For home tuitions & small batches',lim:{students:50,teachers:2,branches:1,chats:300},
+  f:['Up to 50 students · 2 teacher logins','Marks & attendance by voice or tap','Fees, numbered receipts & fee sheets (PDF)','Parent WhatsApp AI · 300 chats/month','Notices, timetable & test schedule','Self-serve setup with video guides','WhatsApp support, Mon–Sat']},
+ {id:'plus',name:'Plus',m:599,y:5990,range:'51 – 100 students',max:100,tag:'For small centres with a few batches',lim:{students:100,teachers:4,branches:1,chats:600},
+  f:['51 to 100 students · 4 teacher logins','Everything in Starter','Report cards & monthly attendance registers (PDF)','Enquiries → admissions pipeline','Parent WhatsApp AI · 600 chats/month','Marks-sheet photos kept 6 months','Guided setup on WhatsApp']},
  {id:'growth',name:'Growth',m:799,y:7990,pop:true,range:'101 – 250 students',max:250,tag:'For established centres with many batches',lim:{students:250,teachers:10,branches:1,chats:1000},
-  f:['101 to 250 students · 10 teacher logins','Everything in Starter','Photo of marks sheet → data','Owner AI · 300 questions/month','At-risk alerts, report cards & attendance registers','Enquiries → admissions pipeline','Parent WhatsApp AI · 1,000 chats/month','Free setup & training for owner and teachers','Priority WhatsApp support']},
- {id:'pro',name:'Pro',m:1999,y:19990,range:'251 – 600 students',max:600,tag:'For large & multi-branch coaching institutes',lim:{students:600,teachers:'Unlimited',branches:2,chats:3000},
-  f:['251 to 600 students · unlimited teachers','Everything in Growth','2 branches, one owner login','Owner AI · unlimited (fair use)','Parent WhatsApp AI · 3,000 chats/month','Part payments, instalments & refund tracking','Marks-sheet photos kept 12 months','Excel import of students during setup','Dedicated onboarding & same-day support']}];
+  f:['101 to 250 students · 10 teacher logins','Everything in Plus','Photo of marks sheet → data','Owner AI · 300 questions/month','At-risk student alerts','Parent WhatsApp AI · 1,000 chats/month','Free setup & training for owner and teachers','Priority WhatsApp support']},
+ {id:'pro',name:'Pro',m:1999,y:19990,range:'251 – 500 students',max:500,tag:'For large & multi-branch coaching institutes',lim:{students:500,teachers:'Unlimited',branches:2,chats:3000},
+  f:['251 to 500 students · unlimited teachers','Everything in Growth','2 branches, one owner login','Owner AI · unlimited (fair use)','Parent WhatsApp AI · 3,000 chats/month','Part payments, instalments & refund tracking','Marks-sheet photos kept 12 months','Excel import of students during setup','Dedicated onboarding & same-day support']}];
 const planFor=n=>PLANS.find(p=>n<=p.max)||null;
 const PLAN_ALL=['7-day free trial with every Growth feature — no card, no payment details','Free setup and training on Growth and Pro plans','Unlimited batches, fee receipts, PDFs and notices','Teacher confirms every mark — nothing saved by AI alone','Parents need no app and no login — just WhatsApp','Your data is yours: export or delete it anytime','Free updates, no lock-in, cancel anytime'];
-const ADDONS=[['Extra 50 students over your plan limit','₹99 / month','All plans'],['Extra 500 parent WhatsApp AI chats','₹99 / month','All plans'],['Extra branch','₹399 / month','Pro'],['More than 600 students','Custom quote','Pro'],['Meta WhatsApp charges beyond included chats','At actual cost, no markup','All plans']];
+const ADDONS=[['Extra 50 students over your plan limit','₹99 / month','All plans'],['Extra 500 parent WhatsApp AI chats','₹99 / month','All plans'],['Extra branch','₹399 / month','Pro'],['More than 500 students','Custom quote','Pro'],['Meta WhatsApp charges beyond included chats','At actual cost, no markup','All plans']];
 const FAQS=[['What happens after the 7-day trial?','Nothing is charged automatically. If you like it, pick a plan and we switch your centre on. If not, your trial simply ends and we delete the data on request.'],
  ['Do parents or teachers pay anything?','No. One subscription covers the whole centre. Parents just use WhatsApp; teachers use their own phone.'],
  ['What is a "WhatsApp AI chat"?','One parent question answered by Ramshala on WhatsApp — like "How much fee is pending?". Replies typed by you are not counted.'],
@@ -731,7 +736,7 @@ const FAQS=[['What happens after the 7-day trial?','Nothing is charged automatic
 const pricePlan=p=>U.bill==='y'?p.y:p.m;
 const WA_TRIAL='https://wa.me/918073669684?text='+encodeURIComponent('Hi, I want to start the 7-day Ramshala free trial for my tuition centre.');
 function pricingSection(){const y=U.bill==='y';return`<section class="sec" id="pricing"><div class="wrapx"><h2 class="t">Simple pricing for every centre</h2><p class="st">One price for the whole centre — no per-student fees, no setup charges. Start with a 7-day free trial.</p>
- <div class="pick"><label for="stun">How many students does your centre have?</label><input id="stun" type="number" min="1" max="2000" value="${U.stuN||''}" placeholder="e.g. 120" data-ch="stun"><span>${U.stuN?(planFor(U.stuN)?`Best fit: <b>${planFor(U.stuN).name}</b> — ₹${fmtN(planFor(U.stuN).m)}/month, about ₹${(planFor(U.stuN).m/U.stuN).toFixed(1)} per student`:'More than 600 students — WhatsApp us for a custom quote'):'We\'ll suggest the right plan'}</span></div>
+ <div class="pick"><label for="stun">How many students does your centre have?</label><input id="stun" type="number" min="1" max="2000" value="${U.stuN||''}" placeholder="e.g. 120" data-ch="stun"><span>${U.stuN?(planFor(U.stuN)?`Best fit: <b>${planFor(U.stuN).name}</b> — ₹${fmtN(planFor(U.stuN).m)}/month, about ₹${(planFor(U.stuN).m/U.stuN).toFixed(1)} per student`:'More than 500 students — WhatsApp us for a custom quote'):'We\'ll suggest the right plan'}</span></div>
  <div class="billtg"><button class="${y?'':'on'}" data-act="bill" data-v="m">Monthly</button><button class="${y?'on':''}" data-act="bill" data-v="y">Yearly <span class="chip gr">2 months free</span></button></div>
  <div class="plans">${PLANS.map(p=>{const rec=U.stuN&&planFor(U.stuN)===p;return`<div class="plan ${p.pop&&!U.stuN||rec?'pop':''}">${rec?'<span class="popb">Best for your centre</span>':p.pop&&!U.stuN?'<span class="popb">Most popular</span>':''}<h3>${p.name}</h3><p class="muted">${p.tag}</p><span class="chip bl" style="margin-top:8px">${p.range}</span>
   <div class="pr"><b>₹${fmtN(pricePlan(p))}</b><span>/${y?'year':'month'}</span></div><p class="muted" style="min-height:20px">${y?`₹${fmtN(Math.round(p.y/12))}/month billed yearly · save ₹${fmtN(p.m*12-p.y)}`:`or ₹${fmtN(p.y)}/year (2 months free)`}</p>
