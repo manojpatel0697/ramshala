@@ -337,6 +337,19 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 4px rgba(11,110,79,.12)
 .showcase h3{font-size:28px;margin:12px 0 10px}
 .showcase p{font-size:16px;color:var(--grey)}
 .imgph{display:none}
+.billtg{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:10px;width:fit-content;margin:0 auto 28px}
+.billtg button{border:none;background:transparent;padding:8px 16px;border-radius:8px;font-weight:500;color:var(--grey);display:flex;gap:6px;align-items:center}
+.billtg button.on{background:#fff;color:var(--ink);box-shadow:var(--sh)}
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;align-items:start}
+.plan{background:#fff;border:1px solid var(--line);border-radius:20px;padding:26px;position:relative}
+.plan.pop{border:2px solid var(--pri);box-shadow:var(--sh2)}
+.plan .popb{position:absolute;top:-12px;left:26px;background:var(--pri);color:#fff;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px}
+.plan h3{font-size:20px}
+.plan .pr{display:flex;align-items:baseline;gap:4px;margin-top:16px}.plan .pr b{font-family:Outfit,sans-serif;font-size:40px;color:var(--ink);font-weight:700;letter-spacing:-.02em}.plan .pr span{color:var(--grey)}
+.ticks.sm{gap:9px;margin-top:6px}.ticks.sm li{font-size:14px}
+.incl{margin-top:24px;background:var(--pri-50);border:1px solid var(--pri-100);border-radius:20px;padding:24px}
+.incl h3{font-size:17px;margin-bottom:6px}.incl .ticks{display:grid;grid-template-columns:1fr 1fr;gap:9px 24px}
+.faq{border-bottom:1px solid var(--soft);padding:10px 0}.faq summary{cursor:pointer;font-weight:500;color:var(--ink)}.faq p{margin-top:6px;color:var(--grey);font-size:13.5px}
 img[data-ph].missing{display:none}
 img[data-ph].missing+.imgph{display:grid}
 .hero-img img.missing~.float{display:none}
@@ -350,7 +363,7 @@ img[data-ph].missing+.imgph{display:grid}
 .hero h1{font-weight:700}
 @media(max-width:960px){.shell{grid-template-columns:1fr}.sb{width:auto;padding:10px 12px;gap:8px}.sb .ucard{border:none;padding:0}
  .kpi{padding:16px}.kpi .v{font-size:21px}.kpi .ico{width:40px;height:40px;margin-bottom:12px}.card{padding:16px}
- .showcase{grid-template-columns:1fr;gap:24px}.showcase.rev .si{order:0}.stats{grid-template-columns:1fr 1fr;margin-top:24px}.float.f1{left:8px;bottom:8px}.float.f2{right:8px;top:8px}}
+ .showcase{grid-template-columns:1fr;gap:24px}.plans{grid-template-columns:1fr}.incl .ticks{grid-template-columns:1fr}.showcase.rev .si{order:0}.stats{grid-template-columns:1fr 1fr;margin-top:24px}.float.f1{left:8px;bottom:8px}.float.f2{right:8px;top:8px}}
 </style>
 
 
@@ -401,7 +414,7 @@ function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(see
 
 /* ============ SEED (mirrors the ER diagram tables) ============ */
 const LS='smart-tutorials-proto-v3';
-let S,U={page:location.hash==='#demo'?'demo':'home',role:null,view:'dashboard',teacherId:'u2',tab:'voice',contact:null,voice:null,ocr:null,ocrBatch:null,ocrImg:null,ocrScores:null,tap:{},tapBatch:null,marksBatch:'b1',attBatch:'b1',search:'',open:null,ownerChat:[],showTrace:true,toast:null};
+let S,U={bill:'m',page:location.hash==='#demo'?'demo':'home',role:null,view:'dashboard',teacherId:'u2',tab:'voice',contact:null,voice:null,ocr:null,ocrBatch:null,ocrImg:null,ocrScores:null,tap:{},tapBatch:null,marksBatch:'b1',attBatch:'b1',search:'',open:null,ownerChat:[],showTrace:true,toast:null};
 function seed(){
  const r=rng(42),s={seq:100,demo:true,rseq:0,centres:[{id:'c1',name:'Smart Tutorials',city:'Vijayanagar, Bengaluru',plan:'prototype',created_at:T}]};
  s.users=[{id:'u1',centre_id:'c1',name:'Sandya',phone:'097310 45709',role:'owner'},
@@ -696,14 +709,49 @@ const FEATS=[['mic','Marks by voice','Teachers say "10th A maths, Rahul 42, Priy
  ['inbox','Enquiries to admissions','New WhatsApp numbers become leads. Book visits, follow up, and turn a lead into a student in one tap.',''],
  ['print','Report cards & registers','Progress reports with remarks, monthly attendance registers and pending-fee lists, ready to print.','a'],
  ['grid','Timetable, tests & notices','Weekly timetable, scheduled tests and notices that parents can ask for any time.','']];
+const PLANS=[
+ {id:'starter',name:'Starter',m:199,y:1990,tag:'For home tuitions & small centres',lim:{students:50,teachers:2,branches:1,chats:300},
+  f:['Up to 50 students · 2 teacher logins','Marks & attendance by voice or tap','Fees, numbered receipts & fee sheets (PDF)','Parent WhatsApp AI · 300 chats/month','Notices, timetable & test schedule','Backup & export anytime','WhatsApp support, Mon–Sat']},
+ {id:'growth',name:'Growth',m:499,y:4990,pop:true,tag:'For established centres with many batches',lim:{students:200,teachers:8,branches:1,chats:1500},
+  f:['Up to 200 students · 8 teacher logins','Everything in Starter','Photo of marks sheet → data','Owner AI on your centre\'s own data','At-risk alerts, report cards & attendance registers','Enquiries → admissions pipeline','Parent WhatsApp AI · 1,500 chats/month','Priority WhatsApp support']},
+ {id:'pro',name:'Pro',m:1199,y:11990,tag:'For multi-branch coaching institutes',lim:{students:'Unlimited',teachers:'Unlimited',branches:3,chats:'Unlimited'},
+  f:['Unlimited students & teachers','Everything in Growth','Up to 3 branches, one owner login','Parent WhatsApp AI · unlimited (fair use)','Part payments, instalments & refund tracking','Import students from Excel during setup','Dedicated onboarding & same-day support']}];
+const PLAN_ALL=['7-day free trial with every Growth feature — no card, no payment details','Free setup and training for the owner and teachers','Unlimited batches, fee receipts, PDFs and notices','Teacher confirms every mark — nothing saved by AI alone','Parents need no app and no login — just WhatsApp','Your data is yours: export or delete it anytime','Free updates, no lock-in, cancel anytime'];
+const ADDONS=[['Extra 50 students','₹99 / month','Starter & Growth'],['Extra 500 WhatsApp AI chats','₹99 / month','Starter & Growth'],['Extra branch','₹299 / month','Pro'],['WhatsApp message charges from Meta','At actual cost, no markup','All plans']];
+const FAQS=[['What happens after the 7-day trial?','Nothing is charged automatically. If you like it, pick a plan and we switch your centre on. If not, your trial simply ends and we delete the data on request.'],
+ ['Do parents or teachers pay anything?','No. One subscription covers the whole centre. Parents just use WhatsApp; teachers use their own phone.'],
+ ['What is a "WhatsApp AI chat"?','One parent question answered by Ramshala on WhatsApp — like "How much fee is pending?". Replies typed by you are not counted.'],
+ ['Can I change plans later?','Yes, upgrade or downgrade any month. Yearly plans give you 2 months free.'],
+ ['Is there a setup fee?','No. Setup and training are included in every plan.']];
+const pricePlan=p=>U.bill==='y'?p.y:p.m;
+const WA_TRIAL='https://wa.me/918073669684?text='+encodeURIComponent('Hi, I want to start the 7-day Ramshala free trial for my tuition centre.');
+function pricingSection(){const y=U.bill==='y';return`<section class="sec" id="pricing"><div class="wrapx"><h2 class="t">Simple pricing for every centre</h2><p class="st">One price for the whole centre — no per-student fees, no setup charges. Start with a 7-day free trial.</p>
+ <div class="billtg"><button class="${y?'':'on'}" data-act="bill" data-v="m">Monthly</button><button class="${y?'on':''}" data-act="bill" data-v="y">Yearly <span class="chip gr">2 months free</span></button></div>
+ <div class="plans">${PLANS.map(p=>`<div class="plan ${p.pop?'pop':''}">${p.pop?'<span class="popb">Most popular</span>':''}<h3>${p.name}</h3><p class="muted">${p.tag}</p>
+  <div class="pr"><b>₹${fmtN(pricePlan(p))}</b><span>/${y?'year':'month'}</span></div><p class="muted" style="min-height:20px">${y?`₹${fmtN(Math.round(p.y/12))}/month billed yearly · save ₹${fmtN(p.m*12-p.y)}`:`or ₹${fmtN(p.y)}/year (2 months free)`}</p>
+  <a class="btn ${p.pop?'':'ghost'}" style="width:100%;margin:14px 0" href="${WA_TRIAL}" target="_blank" rel="noopener">Start 7-day free trial</a>
+  <ul class="ticks sm">${p.f.map(x=>`<li>${ic('check',16)}<span>${x}</span></li>`).join('')}</ul></div>`).join('')}</div>
+ <div class="incl"><h3>Included in every plan</h3><ul class="ticks sm">${PLAN_ALL.map(x=>`<li>${ic('check',16)}<span>${x}</span></li>`).join('')}</ul></div>
+ <div class="grid g2" style="margin-top:24px"><div class="card"><h3>Add-ons</h3><table><tr><th>Add-on</th><th>Price</th><th>Plans</th></tr>${ADDONS.map(a=>`<tr><td>${a[0]}</td><td><b>${a[1]}</b></td><td class="muted">${a[2]}</td></tr>`).join('')}</table></div>
+ <div class="card"><h3>Questions</h3>${FAQS.map(([q,a])=>`<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></div>
+ <p class="muted" style="text-align:center;margin-top:8px">Prices in Indian rupees per centre. Introductory pricing — plans and limits may change for new customers; your price stays the same while you're subscribed.</p></div></section>`}
+function planCard(){const sub=S.sub||{plan:'growth',status:'trial',started:ymd(addDays(-2))};const p=PLANS.find(x=>x.id===sub.plan);const left=Math.max(0,7-Math.round((TODAY-new Date(sub.started+'T00:00'))/864e5));
+ const chats=S.messages.filter(m=>m.direction==='out'&&m.template==='ai_reply').length;const teachers=S.users.filter(u=>u.role==='teacher').length;const studs=S.students.filter(s=>s.status==='active').length;
+ const meter=(l,v,max,flat)=>{const pct=typeof max==='number'?Math.min(100,Math.round(100*v/max)):8;return`<div style="margin:10px 0"><div class="row" style="font-size:13px"><span>${l}</span><span class="sp"></span><b>${v} / ${typeof max==='number'?fmtN(max):max}</b></div><div class="hbar" style="margin:4px 0"><span class="b"><i style="width:${pct}%;background:${flat?'var(--pri)':pct>=90?'var(--red)':pct>=75?'var(--acc)':'var(--pri)'}"></i></span></div></div>`};
+ return`<div class="card"><h3>Subscription <span class="chip ${sub.status==='trial'?'yl':'gr'}">${sub.status==='trial'?`Free trial · ${left} of 7 days left`:'Active'}</span></h3>
+ <div class="grid g2"><div><div class="row"><b style="font-size:20px;color:var(--ink)">${p.name} plan</b><span class="muted">₹${fmtN(p.m)}/month or ₹${fmtN(p.y)}/year</span></div><p class="muted" style="margin-top:4px">${p.tag}. ${sub.status==='trial'?'Your trial includes every Growth feature. No payment is taken automatically.':''}</p>
+ ${meter('Students',studs,p.lim.students)}${meter('Teacher logins',teachers,p.lim.teachers)}${meter('Parent WhatsApp AI chats this month',chats,p.lim.chats)}${meter('Branches',1,p.lim.branches,true)}</div>
+ <div><h4 style="font-size:14px;margin-bottom:8px">Compare plans</h4><table><tr><th>Plan</th><th>Monthly</th><th>Yearly</th><th>Students</th></tr>${PLANS.map(x=>`<tr${x.id===p.id?' style="background:var(--pri-50)"':''}><td><b>${x.name}</b>${x.id===p.id?' <span class="chip bl">current</span>':''}</td><td>₹${fmtN(x.m)}</td><td>₹${fmtN(x.y)}</td><td>${x.lim.students}</td></tr>`).join('')}</table>
+ <p class="muted" style="margin-top:10px">To subscribe or change plan, message Theramify on WhatsApp: <b>+91 80736 69684</b>. Payments are not handled in the app.</p><a class="btn ghost sm" style="margin-top:8px" href="${WA_TRIAL.replace(encodeURIComponent('start the 7-day Ramshala free trial for my tuition centre'),encodeURIComponent('subscribe to Ramshala for my centre'))}" target="_blank" rel="noopener">${ic('wa',14)} Message Theramify</a></div></div></div>`}
+
 function pimg(src,alt,cls,fallback){return`<img data-ph class="${cls||''}" src="${src}" alt="${esc(alt)}" loading="lazy"><div class="imgph">${fallback||ic('book',40)}</div>`}
 function heroMock(){return`<div class="mock" aria-hidden="true" style="width:100%"><div class="mb"><i></i><i></i><i></i></div><div class="mc"><div class="k"><div><small>Students</small><b>42</b></div><div><small>Fees pending</small><b>₹24,000</b></div><div><small>At risk</small><b style="color:var(--red)">2</b></div></div>
  <div class="vc">🎤 "10th A maths unit test out of 50. Rahul 42, Priya 38. Absent: Kiran."<br><b>→ 2 marks · 1 absent · ready to confirm</b></div>
  <div class="wa"><div class="i">How much fee is pending for Rahul?</div><div class="o">Nov fee of ₹3,500 for Rahul is paid (UPI, receipt ST/26-27/0011). Thank you! 🙏</div></div></div></div>`}
-function landing(){return`<div class="lp"><nav class="ln"><div class="wrapx">${brand()}<div class="links"><a data-act="scroll" data-to="features">Features</a><a data-act="scroll" data-to="how">How it works</a><a data-act="scroll" data-to="trust">Trust &amp; privacy</a></div><div class="row"><a class="btn ghost hide-m" href="https://wa.me/918073669684" target="_blank" rel="noopener">${ic('wa',15)} WhatsApp us</a><button class="btn" data-act="demo">Open live demo</button></div></div></nav>
+function landing(){return`<div class="lp"><nav class="ln"><div class="wrapx">${brand()}<div class="links"><a data-act="scroll" data-to="features">Features</a><a data-act="scroll" data-to="how">How it works</a><a data-act="scroll" data-to="pricing">Pricing</a><a data-act="scroll" data-to="trust">Trust &amp; privacy</a></div><div class="row"><a class="btn ghost hide-m" href="https://wa.me/918073669684" target="_blank" rel="noopener">${ic('wa',15)} WhatsApp us</a><button class="btn" data-act="demo">Open live demo</button></div></div></nav>
  <section class="hero"><div class="wrapx"><div><span class="eyebrow">${ic('book',14)} For tuition centres &amp; coaching classes</span>
  <h1>Run your tuition centre from <em>one simple app.</em></h1><p class="lead">Marks by voice, attendance in a tap, fee receipts in a click — and parents get answers on WhatsApp, about their own child only.</p>
- <div class="ctas"><button class="btn lg" data-act="demo">Open live demo →</button><button class="btn ghost lg" data-act="scroll" data-to="how">See how it works</button></div>
+ <div class="ctas"><button class="btn lg" data-act="demo">Open live demo →</button><a class="btn ghost lg" href="${WA_TRIAL}" target="_blank" rel="noopener">Start 7-day free trial</a></div><p class="muted" style="margin-top:10px">Plans from ₹199/month · no setup fee · no card needed for the trial</p>
  <div class="proof"><span>${ic('check',15)} Built with Smart Tutorials, Vijayanagar</span><span>${ic('check',15)} Works on any phone</span><span>${ic('check',15)} Class 8 to PUC</span></div></div>
  <div class="hero-img">${pimg('img/hero.jpg','Tuition teacher speaking marks into her phone in a classroom','ph1',heroMock())}
   <div class="float f1"><span class="fi2">${ic('check',18)}</span><div><b>12 marks saved</b>10th A Maths · by voice</div></div>
@@ -718,6 +766,7 @@ function landing(){return`<div class="lp"><nav class="ln"><div class="wrapx">${b
  <div class="fg">${FEATS.map(([i,t,d,a])=>`<div class="fc"><div class="fi ${a}">${ic(i,20)}</div><h3>${t}</h3><p>${d}</p></div>`).join('')}</div></div></section>
  <section class="sec" id="how"><div class="wrapx"><h2 class="t">Up and running in a day</h2><p class="st">No training sessions. If your teachers can use WhatsApp, they can use Ramshala.</p>
  <div class="steps"><div><h3>Set up your centre</h3><p>Add batches, teachers, fee plans and students. We help you set it up.</p></div><div><h3>Teachers speak, snap or tap</h3><p>Marks and attendance go in by voice, a photo of the sheet, or a tap. Nothing saves until the teacher confirms.</p></div><div><h3>Everyone sees it live</h3><p>The owner sees fees, marks and at-risk students instantly. Parents ask on WhatsApp and get the answer.</p></div></div></div></section>
+${pricingSection()}
  <section class="sec alt" id="trust"><div class="wrapx split"><div><span class="eyebrow">${ic('check',14)} Trust &amp; privacy</span><h2 style="font-size:32px;margin-top:14px">Children's data, handled with care</h2><p style="color:var(--grey);font-size:16px;margin-top:10px">Ramshala is designed around India's data protection law for children's data.</p>
  <ul class="ticks"><li>${ic('check')}<span><b>Teacher confirms everything</b> — no mark is saved by AI alone.</span></li><li>${ic('check')}<span><b>Parents see only their own child</b> — questions about other children are refused.</span></li><li>${ic('check')}<span><b>Our AI runs on our own servers</b> — student data isn't sent to outside AI companies.</span></li><li>${ic('check')}<span><b>Consent, deletion and an audit log</b> built in — every change shows who did it and when.</span></li></ul></div>
  <div class="mock"><div class="mb"><i></i><i></i><i></i></div><div class="mc"><div class="row"><b style="color:var(--ink)">Audit log</b><span class="sp"></span><span class="chip gr">Consent recorded</span></div>
@@ -790,7 +839,7 @@ function ownerView(){const v=U.view;
   <div class="card"><h3>Batches</h3><table><tr><th>Batch</th><th>Days · time</th><th>Teacher</th><th>Students</th></tr>${S.batches.map(b=>`<tr><td><b style="color:var(--navy)">${bLabel(b)}</b></td><td>${b.days.map(d=>DAY[d]).join(', ')}<div class="muted">${b.time}</div></td><td><select data-ch="bteach" data-id="${b.id}" style="padding:4px">${tchs.map(t=>`<option value="${t.id}" ${t.id===b.teacher_id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></td><td>${studentsOf(b).length}</td></tr>`).join('')}</table>
   <h4 style="margin:14px 0 8px;font-size:13px">Add batch</h4><div class="grid g2"><div><label>Class</label><input id="bc" list="cls-list" placeholder="10th A or 8th A"><datalist id="cls-list">${classes.map(c=>`<option value="${c}">`).join('')}</datalist></div><div><label>Subject</label><input id="bs" placeholder="English"></div><div><label>Teacher</label><select id="bt">${tchs.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div><div><label>Time</label><input id="bti" placeholder="4:00 – 5:30 PM"></div></div><label style="margin-top:10px">Days</label><div class="chk">${[1,2,3,4,5,6].map(d=>`<label><input type="checkbox" class="bday" value="${d}"> ${DAY[d]}</label>`).join('')}</div><div class="row" style="margin-top:10px"><span class="muted">New class? Set its monthly fee in Settings.</span><span class="sp"></span><button class="btn blue" data-act="addbatch">Add batch</button></div></div></div>`}
  if(v==='settings'){const periods=[0,1].map(o=>{const d=new Date(TODAY.getFullYear(),TODAY.getMonth()+o,1);return MON[d.getMonth()]+' '+d.getFullYear()});const classes=[...new Set(S.batches.map(b=>b.cls))];
-  return ph('Settings &amp; <span>Backup</span>','Fee plans, monthly fee generation and data backup.')+`<div class="grid g2"><div class="card"><h3>Monthly fee plans</h3><table><tr><th>Class</th><th>Monthly fee (₹)</th></tr>${classes.map(c=>{const fp=S.fee_plans.find(f=>f.cls===c);return`<tr><td><b style="color:var(--navy)">${c}</b></td><td><input type="number" data-ch="planamt" data-c="${c}" value="${fp?fp.amount:''}" placeholder="not set" style="max-width:140px"></td></tr>`}).join('')}</table><p class="muted" style="margin-top:8px">Changes apply to fees generated from now on. Current month's fees are not changed.</p>
+  return ph('Settings &amp; <span>Backup</span>','Subscription, fee plans, monthly fee generation and data backup.')+planCard()+`<div class="grid g2"><div class="card"><h3>Monthly fee plans</h3><table><tr><th>Class</th><th>Monthly fee (₹)</th></tr>${classes.map(c=>{const fp=S.fee_plans.find(f=>f.cls===c);return`<tr><td><b style="color:var(--navy)">${c}</b></td><td><input type="number" data-ch="planamt" data-c="${c}" value="${fp?fp.amount:''}" placeholder="not set" style="max-width:140px"></td></tr>`}).join('')}</table><p class="muted" style="margin-top:8px">Changes apply to fees generated from now on. Current month's fees are not changed.</p>
   <h4 style="margin:16px 0 8px;font-size:13px">Generate monthly fees</h4><div class="row" style="flex-wrap:nowrap"><select id="gp">${periods.map(p=>`<option>${p}</option>`).join('')}</select><button class="btn blue" data-act="gendues">Generate</button></div><p class="muted" style="margin-top:6px">Creates one fee due (by the 10th) for every active student who doesn't have one for that month.</p></div>
   <div class="card"><h3>Backup &amp; restore</h3><p class="muted">This prototype keeps data in this browser only. Download a backup file regularly, and restore it on another device or browser.</p><div class="row" style="margin-top:12px"><button class="btn" data-act="backup">Download backup (.json)</button><label class="btn ghost" style="margin:0;color:var(--navy)">Restore from backup<input type="file" accept=".json" id="rf" style="display:none"></label></div>
   <h4 style="margin:18px 0 8px;font-size:13px">Centre</h4><dl style="display:grid;grid-template-columns:120px 1fr;gap:4px 10px;font-size:13px"><dt class="muted">Name</dt><dd>Smart Tutorials (unit of Smart Study Center)</dd><dt class="muted">Address</dt><dd>9th Main Road, Vijayanagar II Stage, Bengaluru</dd><dt class="muted">Phones</dt><dd>097310 45709 · 097318 61427</dd><dt class="muted">Receipt series</dt><dd>ST/26-27/0001 onwards (${S.rseq||0} issued)</dd></dl>
@@ -980,6 +1029,7 @@ const ACT={
  home:()=>{U.page='home';U.role=null;U.open=null;try{history.replaceState(null,'',location.pathname)}catch(e){}render();scrollTo(0,0)},
  demo:()=>{U.page='demo';try{location.hash='demo'}catch(e){}render();scrollTo(0,0)},
  scroll:a=>{const el=document.getElementById(a.dataset.to);if(el)el.scrollIntoView({behavior:'smooth'})},
+ bill:a=>{U.bill=a.dataset.v;render()},
  login:a=>{U.role=a.dataset.r;U.view='dashboard';render();scrollTo(0,0)},logout:()=>{U.role=null;U.open=null;render()},
  reset:()=>{U.confirmReset=false;try{localStorage.removeItem(LS)}catch(e){}S=seed();save();Object.assign(U,{feeF:null,ocrScores:null,voice:null,ocr:null,ocrImg:null,tap:{},ownerChat:[],contact:null,open:null});toast('Demo data reset')},
  nav:a=>{U.view=a.dataset.v;U.adding=U.addingLead=false;render();scrollTo(0,0)},
