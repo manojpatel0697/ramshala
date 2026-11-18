@@ -1,0 +1,12 @@
+{
+  "name": "ramshala",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Ramshala — tuition centre management, by Theramify Technologies",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npx --yes serve public -l 3000"
+  },
+  "engines": { "node": ">=18" }
+}
