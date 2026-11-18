@@ -41,5 +41,6 @@ Brand: green `#0B6E4F`, marigold `#F59E0B`, fonts Plus Jakarta Sans + Inter. No 
 ## Design credits
 
 - App layout and design tokens adapted from **TailAdmin** free Tailwind dashboard template (MIT License, © TailAdmin) — sidebar, header, metric cards, tables; brand colour changed to Ramshala green.
+- Landing page layout adapted from [Landwind](https://github.com/themesberg/landwind) by Themesberg (MIT).
 - Charts: ApexCharts (MIT). PDFs: jsPDF + jspdf-autotable (MIT). Font: Outfit (Google Fonts, OFL).
 - Landing photos in `src/img/` were AI-generated in Canva (illustrative, not real people). Replace with the full-size Canva exports — same file names: `hero.jpg`, `tests.jpg`, `fees.jpg`, `parent.jpg`.
