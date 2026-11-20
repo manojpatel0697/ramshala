@@ -6,7 +6,7 @@ A product of **Theramify Technologies**, Bengaluru · [theramify.in](https://the
 ## What's inside
 
 - **Landing page** (`/`) — product site with features, how it works, trust & privacy.
-- **Live demo** (`/#demo`) — pick Owner, Teacher or Parent. Opens with a made-up demo centre (Smart Tutorials, Vijayanagar: 42 students, 12 batches, fees since June).
+- **Live demo** (`/#demo`) — pick Owner, Teacher or Parent. Opens with a made-up demo centre (Sunrise Tutorials, Bengaluru: 42 students, 12 batches, fees since June).
 - **Owner:** dashboard, students, marks & exams, attendance, fees & receipts, enquiries, notices, teachers & timetable, settings & backup, Owner AI, knowledge, audit log.
 - **Teacher:** speak marks (browser speech recognition), photo of marks sheet → data, tap attendance — teacher confirms before saving.
 - **Parent:** WhatsApp-style chat; answers only about their own child.
@@ -31,7 +31,7 @@ Import the repo → Framework preset **Other** → Deploy. `vercel.json` sets th
 
 ```
 src/app.html        app + landing (HTML/CSS/JS), {{LOGO}} placeholders for the demo centre's logo
-src/assets/brand/   demo centre logo (Smart Tutorials) used on receipts and the WhatsApp preview
+src/assets/brand/   demo centre logo (Sunrise Tutorials, fictional) used on receipts and the WhatsApp preview
 scripts/build.mjs   inlines assets → public/index.html
 public/index.html   built single-file app
 ```
