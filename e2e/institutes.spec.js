@@ -5,8 +5,10 @@ test('a computer institute signs up and runs a course end to end', async ({ page
   await page.goto('/app'); await page.click('[data-act=lvmode][data-m=signup]');
   await page.selectOption('#sgk', 'computer');
   await page.fill('#sgc', 'Byte Computers'); await page.fill('#sgy', 'Hubballi'); await page.fill('#sgn', 'Irfan');
-  await page.fill('#sgp', '9123422222'); await page.fill('#sgw', 'byte-comp-1'); await page.click('[data-act=lvsignup]');
-  await expect(page.locator('main h2').first()).toContainText('Trainers');
+  await page.fill('#sgp', '9123422222'); await page.fill('#sgw', 'byte-comp-1');
+  await page.click('[data-act=lvsignup]'); await expect(page.locator('#toastx')).toContainText('accept the Terms');
+  await page.check('#sgagree'); await page.waitForTimeout(2600); await page.click('[data-act=lvsignup]');
+  await expect(page.locator('main h1').first()).toContainText('Trainers');
   await page.fill('#ncn', 'Tally Prime with GST'); await page.click('[data-act=lvcladd]'); await expect(toast(page)).toContainText('Added');
   await page.fill('#bs', 'Weekend batch'); await page.fill('#bti', '8:00 – 9:30 AM'); await page.check('.bday[value="0"]');
   await page.click('[data-act=addbatch]'); await expect(page.locator('.tt h4', { hasText: 'Sun' })).toBeVisible();

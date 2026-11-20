@@ -6,7 +6,8 @@ import { createApp } from './app.js';
 
 const problems = validateConfig();
 if (problems.length) { problems.forEach(p => logger.error('config', { problem: p })); process.exit(1); }
-await migrate(m => logger.info(m));
+// On AWS migrations run as the master user in scripts/db-bootstrap.js; the app user cannot change tables.
+if (process.env.SKIP_MIGRATIONS !== 'true') await migrate(m => logger.info(m));
 // Clean expired sessions now and then.
 setInterval(() => pool.query('DELETE FROM sessions WHERE expires_at < now()').catch(() => {}), 6 * 3600 * 1000).unref();
 

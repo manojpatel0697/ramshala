@@ -8,10 +8,10 @@ after(() => app.stop());
 
 test('sign-up validates input', async () => {
   const c = app.client();
-  assert.equal((await c.post('/auth/signup', { centreName: 'X', ownerName: 'Ab', phone: '9000000001', password: 'longenough1' })).status, 400, 'centre name too short');
-  assert.equal((await c.post('/auth/signup', { centreName: 'Good Name', ownerName: 'Ab', phone: '12345', password: 'longenough1' })).status, 400, 'bad phone');
-  assert.equal((await c.post('/auth/signup', { centreName: 'Good Name', ownerName: 'Ab', phone: '9000000001', password: 'short' })).status, 400, 'short password');
-  assert.equal((await c.post('/auth/signup', { centreName: 'Good Name', ownerName: 'Ab', phone: '9000000001', password: 'longenough1', kind: 'astrology' })).status, 400, 'unknown institute type');
+  assert.equal((await c.post('/auth/signup', { agree: true, centreName: 'X', ownerName: 'Ab', phone: '9000000001', password: 'longenough1' })).status, 400, 'centre name too short');
+  assert.equal((await c.post('/auth/signup', { agree: true, centreName: 'Good Name', ownerName: 'Ab', phone: '12345', password: 'longenough1' })).status, 400, 'bad phone');
+  assert.equal((await c.post('/auth/signup', { agree: true, centreName: 'Good Name', ownerName: 'Ab', phone: '9000000001', password: 'short' })).status, 400, 'short password');
+  assert.equal((await c.post('/auth/signup', { agree: true, centreName: 'Good Name', ownerName: 'Ab', phone: '9000000001', password: 'longenough1', kind: 'astrology' })).status, 400, 'unknown institute type');
 });
 
 test('session cookie is httpOnly + SameSite and never exposes the password hash', async () => {
@@ -31,7 +31,7 @@ test('logout ends the session', async () => {
 
 test('changing password logs out other devices', async () => {
   const phone = '9000000002', pw = 'first-password';
-  const a = app.client(); await a.post('/auth/signup', { centreName: 'Pw Test Centre', ownerName: 'Pw', phone, password: pw });
+  const a = app.client(); await a.post('/auth/signup', { agree: true, centreName: 'Pw Test Centre', ownerName: 'Pw', phone, password: pw });
   const b = app.client(); await b.post('/auth/login', { phone, password: pw });
   assert.equal((await a.post('/auth/password', { current: 'wrong', next: 'second-password' })).status, 400);
   assert.equal((await a.post('/auth/password', { current: pw, next: 'second-password' })).status, 200);

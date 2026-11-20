@@ -37,3 +37,15 @@ test('WhatsApp webhook: verify, signature check, parent answered, unknown number
   const lead = (await app.q(`SELECT * FROM leads WHERE whatsapp_no='9988776655'`)).rows[0];
   assert.equal(lead.stage, 'Demo booked'); assert.match(lead.course, /^10th · CBSE$/, "uses the centre's own class name");
 });
+
+test('parents can reply STOP to withdraw consent and START to give it again', async () => {
+  const o = app.client(); await o.loginOwner();
+  const s = (await o.get('/state')).body; const pid = s.parents[2].id;
+  const stop = (await o.post('/ai/parent-sim', { parent_id: pid, q: 'STOP' })).body;
+  assert.match(stop.text, /unsubscribed/);
+  const after = (await o.get('/state')).body;
+  assert.ok(after.consents.filter(k => k.parent_id === pid).every(k => k.revoked_at), 'consent revoked');
+  assert.equal((await o.post('/ai/parent-sim', { parent_id: pid, q: 'marks?' })).body.handover, true, 'no AI answers without consent');
+  assert.match((await o.post('/ai/parent-sim', { parent_id: pid, q: 'start' })).body.text, /again/);
+  assert.ok((await o.get('/state')).body.consents.some(k => k.parent_id === pid && !k.revoked_at));
+});

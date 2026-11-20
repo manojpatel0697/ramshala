@@ -5,13 +5,17 @@ function toast(t){U.toast=null;render();let el=document.getElementById('toastx')
 function scrollChats(){const w=document.getElementById('wab');if(w)w.scrollTop=w.scrollHeight;const o=document.getElementById('ochat');if(o)o.scrollTop=o.scrollHeight}
 const val=id=>(document.getElementById(id)||{}).value||'';
 const ACT={
+ ckall:()=>{try{localStorage.setItem('rs-consent','all')}catch(e){}U.consentAsk=false;loadAnalytics();render()},
+ ckessential:()=>{try{localStorage.setItem('rs-consent','essential')}catch(e){}U.consentAsk=false;render()},
+ lwmenu:()=>{U.menu=!U.menu;render()},
+ cookieprefs:()=>{try{localStorage.removeItem('rs-consent')}catch(e){}U.consentAsk=true;render()},
  home:()=>{U.page='home';U.role=null;U.open=null;try{history.replaceState(null,'',location.pathname)}catch(e){}render();scrollTo(0,0)},
  demo:()=>{U.page='demo';try{location.hash='demo'}catch(e){}render();scrollTo(0,0)},
- scroll:a=>{const el=document.getElementById(a.dataset.to);if(el)el.scrollIntoView({behavior:'smooth'})},
+ scroll:a=>{U.menu=false;render();const el=document.getElementById(a.dataset.to);if(el)el.scrollIntoView({behavior:'smooth'})},
  bill:a=>{U.bill=a.dataset.v;render()},
  login:a=>{U.role=a.dataset.r;U.view='dashboard';render();scrollTo(0,0)},logout:()=>{U.role=null;U.open=null;render()},
  reset:()=>{U.confirmReset=false;try{localStorage.removeItem(LS)}catch(e){}S=seed();save();Object.assign(U,{feeF:null,ocrScores:null,voice:null,ocr:null,ocrImg:null,tap:{},ownerChat:[],contact:null,open:null});toast('Demo data reset')},
- nav:a=>{U.view=a.dataset.v;U.adding=U.addingLead=false;render();scrollTo(0,0)},
+ nav:a=>{DIRTY.clear();U.view=a.dataset.v;U.adding=U.addingLead=false;render();scrollTo(0,0)},
  open:a=>{U.open=a.dataset.id;render()},close:()=>{U.open=null;render()},closebg:(a,e)=>{if(e.target===a){U.open=null;U.adding=false;U.paying=null;U.receipt=null;U.confirmDel=null;render()}},
  search:()=>{U.search=val('srch');render()},
  bt:a=>{U[a.dataset.k]=a.dataset.id;render()},
@@ -82,9 +86,9 @@ const ACT={
 /* Live-mode actions: every change goes to the server, then the centre's data is reloaded. */
 const LIVE_ACT={
  home:()=>{location.href='/'},demo:()=>{location.href='/#demo'},
- lvmode:a=>{U.auth=a.dataset.m;U.bootErr=null;render()},
- lvlogin:async()=>{const ph=val('lph'),pw=val('lpw');if(!ph||!pw)return toast('Enter your mobile number and password');try{await api('/auth/login',{body:{phone:ph,password:pw}});U.bootErr=null;await liveBoot()}catch(e){toast(e.message)}},
- lvsignup:async()=>{const b={centreName:val('sgc').trim(),kind:val('sgk')||'tuition',city:val('sgy').trim(),ownerName:val('sgn').trim(),phone:val('sgp'),password:val('sgw')};if(!b.centreName||!b.ownerName)return toast('Enter the centre name and your name');if(b.password.length<8)return toast('Password needs at least 8 characters');try{await api('/auth/signup',{body:b});await liveBoot();U.view='team';render();toast('Welcome! Start by adding your classes and sections')}catch(e){toast(e.message)}},
+ lvmode:a=>{DIRTY.clear();U.auth=a.dataset.m;U.bootErr=null;U.formAt=Date.now();render()},
+ lvlogin:async()=>{const ph=val('lph'),pw=val('lpw');if(!ph||!pw)return toast('Enter your mobile number and password');try{await api('/auth/login',{body:{phone:ph,password:pw}});DIRTY.clear();U.bootErr=null;await liveBoot()}catch(e){toast(e.message)}},
+ lvsignup:async()=>{if(!document.getElementById('sgagree').checked)return toast('Please accept the Terms and Privacy Policy');const b={agree:true,website:val('sgweb'),elapsedMs:Date.now()-(U.formAt||0),centreName:val('sgc').trim(),kind:val('sgk')||'tuition',city:val('sgy').trim(),ownerName:val('sgn').trim(),phone:val('sgp'),password:val('sgw')};if(!b.centreName||!b.ownerName)return toast('Enter the centre name and your name');if(b.password.length<8)return toast('Password needs at least 8 characters');try{await api('/auth/signup',{body:b});DIRTY.clear();await liveBoot();U.view='team';render();toast('Welcome! Start by adding your classes and sections')}catch(e){toast(e.message)}},
  logout:async()=>{try{await api('/auth/logout',{body:{}})}catch(e){}U.role=null;S=BLANK();U.auth='login';render()},
  lvpw:async()=>{const a=val('pw0'),b=val('pw1');if(b.length<8)return toast('New password needs at least 8 characters');await run(()=>api('/auth/password',{body:{current:a,next:b}}),'Password changed')},
  savestu:()=>{const n=val('an').trim(),c=val('ac'),pn=val('ap').trim(),w=val('aw').trim();const self=!!(document.getElementById('aself')||{}).checked;if(!n||!w||(!self&&!pn))return toast(self?'Enter the student name and WhatsApp number':'Enter student name, parent name and WhatsApp number');

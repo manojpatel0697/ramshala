@@ -1,14 +1,17 @@
 /* 09-shell.js — App shell: navigation, header, role chooser and the render loop. */
 /* ============ RENDER ============ */
-const OWNER_NAV=[['dashboard','Dashboard','dash'],['students','Students','users'],['marks','Marks & Exams','book'],['attendance','Attendance','cal'],['fees','Fees & Receipts','rupee'],['enquiries','Enquiries','inbox'],['notices','Notices','bell'],['grp','Setup'],['team','Teachers & Timetable','grid'],['settings','Settings & Backup','gear'],['grp','AI'],['ai','Owner AI','brain'],['knowledge','Knowledge','file'],['grp','Trust'],['audit','Audit log','log'],['next','Next phase','bolt']];
+const OWNER_NAV=[['dashboard','Dashboard','dash'],['students','Students','users'],['marks','Marks & Exams','book'],['attendance','Attendance','cal'],['fees','Fees & Receipts','rupee'],['enquiries','Enquiries','inbox'],['notices','Notices','bell'],['grp','Setup'],['team','Teachers & Timetable','grid'],['settings','Settings & Backup','gear'],['grp','AI'],['ai','Owner AI','brain'],['knowledge','Knowledge','file'],['grp','Trust'],['audit','Audit log','log']];
 const RS_MARK=`<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0B6E4F"/><circle cx="20" cy="9.2" r="2.6" fill="#F59E0B"/><path d="M8.5 19.5 20 12.5l11.5 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 21.5v8.2c3.2-.9 6.3-.6 9 1.3 2.7-1.9 5.8-2.2 9-1.3v-8.2c-3.2-.9-6.3-.6-9 1.3-2.7-1.9-5.8-2.2-9-1.3z" fill="#fff"/><path d="M20 22.8V31" stroke="#0B6E4F" stroke-width="1.4"/></svg>`;
-const brand=(act='home')=>`<div class="brand" data-act="${act}">${RS_MARK}<b>Ram<span>shala</span></b></div>`;
+const brand=(act='home')=>`<a class="brand" href="/" data-act="${act}" aria-label="Ramshala home">${RS_MARK}<b>Ram<span>shala</span></b></a>`;
 const initials=n=>String(n).split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase();
 const OWNER_NAV_LIVE=OWNER_NAV.filter(x=>x[0]!=='next').flatMap(x=>x[0]==='notices'?[x,['chats','WhatsApp chats','wa']]:[x]);
 const TEACHER_NAV=[['voice','Speak marks','mic'],['photo','Photo → data','cam'],['tap','Tap attendance','tap'],['mine','My batches','book']];
 const VIEW_TITLE={dashboard:'Dashboard',students:'Students',marks:'Marks & Exams',attendance:'Attendance',fees:'Fees & Receipts',enquiries:'Enquiries',notices:'Notices',team:'Teachers & Timetable',settings:'Settings & Backup',ai:'Owner AI',knowledge:'Knowledge',audit:'Audit log',next:'Next phase',chats:'WhatsApp chats'};
 function overlays(){return`${U.open?drawer():''}${U.paying?payDrawer():''}${U.receipt?receiptDrawer():''}${U.toast?`<div class="toast">${esc(U.toast)}</div>`:''}`}
-function render(){renderInner();try{initCharts()}catch(e){}markImgs();a11yPass()}
+/* Keep what the user typed when the screen redraws (e.g. after a validation message). Cleared once saved. */
+const DIRTY=new Map();
+function restoreTyped(){DIRTY.forEach((v,id)=>{const el=document.getElementById(id);if(!el||el.type==='file')return;if(el.type==='checkbox'||el.type==='radio')el.checked=v;else if(el.value!==v)el.value=v})}
+function render(){renderInner();restoreTyped();if(U.role&&!VENDOR)loadVendor();document.title=U.page==='home'?'Ramshala — tuition, coaching & training centre management software':!U.role?(LIVE?(U.auth==='signup'?'Start free trial':'Log in')+' · Ramshala':'Live demo · Ramshala'):`${U.role==='owner'?(U.view==='team'&&LIVE?TM().tchs+' & Timetable':VIEW_TITLE[U.view]||'Dashboard'):U.role==='teacher'?((TEACHER_NAV.find(x=>x[0]===U.tab)||[])[1]||'Teacher'):'Parents on WhatsApp'} · ${LIVE?CN():'Ramshala demo'}`;try{initCharts()}catch(e){}markImgs();a11yPass()}
 /* Accessibility pass after every render: tie each visible label to its field, name unlabeled
    controls (screen readers read these names), give images alt text and make the scrollable menu focusable. */
 const A11Y_NAMES={bteach:'Teacher for this batch',plancyc:'How the fee is charged',planinst:'Number of instalments',planamt:'Fee amount',contact:'Who is messaging',tapb:'Batch',ocrb:'Batch',teacher:'Teacher',rsid:'Student',rsc:'Score',rname:'Test name',rmax:'Out of',trace:'Show AI steps'};

@@ -12,7 +12,7 @@ async function waitFor(url, ms = 120000) { const end = Date.now() + ms; while (D
 
 let server;
 if (!process.env.BASE_URL) {
-  server = spawn(process.execPath, ['server/scripts/test-server.js'], { env: { ...process.env, PORT: '8091', TEST_DB_PORT: '54391', LOG_LEVEL: 'error' }, stdio: 'ignore' });
+  server = spawn(process.execPath, ['server/scripts/test-server.js'], { env: { ...process.env, PORT: '8091', TEST_DB_PORT: '54391', LOG_LEVEL: 'error', RATE_API_PER_MIN: '1000000', RATE_AI_PER_MIN: '1000000' }, stdio: 'ignore' });
   await waitFor(BASE + '/api/health');
 }
 const login = await fetch(BASE + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '9876543210', password: 'ramshala-demo' }) });

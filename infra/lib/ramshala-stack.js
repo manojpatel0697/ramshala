@@ -40,6 +40,7 @@ class RamshalaStack extends cdk.Stack {
     const instanceType = ctx('instanceType') || 't4g.small';
     const dbInstanceType = ctx('dbInstanceType') || 't4g.micro';
     const allowSignup = String(ctx('allowSignup') ?? 'true');
+    const wwwRedirect = String(ctx('wwwRedirect') ?? 'true') === 'true'; // certificate must also cover www.<domain>
 
     // ---------- Network: public subnets for the app, isolated subnets for the database ----------
     const vpc = new ec2.Vpc(this, 'Vpc', {
@@ -87,8 +88,9 @@ class RamshalaStack extends cdk.Stack {
     // ---------- Files: private bucket for marks-sheet photos and logos ----------
     const uploads = new s3.Bucket(this, 'Uploads', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, encryption: s3.BucketEncryption.S3_MANAGED, enforceSSL: true,
+      versioned: true, // deleted or overwritten files can be recovered for 30 days
       // Marks-sheet photos are kept about a year as proof, then deleted automatically.
-      lifecycleRules: [{ id: 'sheet-photos', prefix: 'sheets/', expiration: cdk.Duration.days(400) }, { id: 'abort-uploads', abortIncompleteMultipartUploadAfter: cdk.Duration.days(2) }],
+      lifecycleRules: [{ id: 'sheet-photos', prefix: 'sheets/', expiration: cdk.Duration.days(400) }, { id: 'abort-uploads', abortIncompleteMultipartUploadAfter: cdk.Duration.days(2) }, { id: 'old-versions-30d', noncurrentVersionExpiration: cdk.Duration.days(30) }],
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
@@ -98,6 +100,11 @@ class RamshalaStack extends cdk.Stack {
     const appSecret = new sm.Secret(this, 'AppSecret', {
       secretName: `${id}/app`, description: 'Ramshala app settings (JSON). Add WA_APP_SECRET, WA_VERIFY_TOKEN, ADMIN_TOKEN here.',
       generateSecretString: { secretStringTemplate: JSON.stringify({}), generateStringKey: 'APP_SECRET', passwordLength: 48, excludePunctuation: true },
+    });
+    // Password for the limited database user the app runs as (cannot alter or drop tables).
+    const appDbSecret = new sm.Secret(this, 'AppDbUser', {
+      secretName: `${id}/db-app`, description: 'Password of the limited ramshala_app database user',
+      generateSecretString: { passwordLength: 40, excludePunctuation: true },
     });
     const originSecret = new sm.Secret(this, 'OriginVerify', {
       secretName: `${id}/origin-verify`, description: 'Header value CloudFront sends to the app',
@@ -119,6 +126,7 @@ class RamshalaStack extends cdk.Stack {
     db.secret.grantRead(role);
     appSecret.grantRead(role);
     originSecret.grantRead(role);
+    appDbSecret.grantRead(role);
     role.addToPolicy(new iam.PolicyStatement({ actions: ['textract:AnalyzeDocument', 'textract:DetectDocumentText'], resources: ['*'] }));
 
     const logGroup = new logs.LogGroup(this, 'AppLogs', { logGroupName: `/${id}/app`, retention: logs.RetentionDays.THREE_MONTHS, removalPolicy: cdk.RemovalPolicy.DESTROY });
@@ -152,17 +160,32 @@ R=${this.region}
 DB=$(aws secretsmanager get-secret-value --region $R --secret-id ${db.secret.secretArn} --query SecretString --output text)
 APP=$(aws secretsmanager get-secret-value --region $R --secret-id ${appSecret.secretArn} --query SecretString --output text)
 ORIGIN=$(aws secretsmanager get-secret-value --region $R --secret-id ${originSecret.secretArn} --query SecretString --output text)
+APPDBPW=$(aws secretsmanager get-secret-value --region $R --secret-id ${appDbSecret.secretArn} --query SecretString --output text)
 APPSECRET=$(echo "$APP" | jq -r .APP_SECRET)
 umask 077
+# Master credentials: used only by db-bootstrap.js (migrations + creating the app user).
 {
-  echo "NODE_ENV=production"
-  echo "PORT=${APP_PORT}"
   echo "PGHOST=$(echo "$DB" | jq -r .host)"
   echo "PGPORT=$(echo "$DB" | jq -r .port)"
   echo "PGUSER=$(echo "$DB" | jq -r .username)"
   echo "PGPASSWORD=$(echo "$DB" | jq -r .password)"
   echo "PGDATABASE=ramshala"
   echo "DB_SSL=rds"
+  echo "APP_DB_USER=ramshala_app"
+  echo "APP_DB_PASSWORD=$APPDBPW"
+} > /etc/ramshala-admin.env
+chmod 600 /etc/ramshala-admin.env
+# The app runs as the limited user.
+{
+  echo "NODE_ENV=production"
+  echo "PORT=${APP_PORT}"
+  echo "PGHOST=$(echo "$DB" | jq -r .host)"
+  echo "PGPORT=$(echo "$DB" | jq -r .port)"
+  echo "PGUSER=ramshala_app"
+  echo "PGPASSWORD=$APPDBPW"
+  echo "PGDATABASE=ramshala"
+  echo "DB_SSL=rds"
+  echo "SKIP_MIGRATIONS=true"
   echo "AWS_REGION=$R"
   echo "S3_BUCKET=${uploads.bucketName}"
   echo "STORAGE=s3"
@@ -189,6 +212,7 @@ Type=simple
 User=ramshala
 WorkingDirectory=/opt/ramshala/app/server
 ExecStartPre=+/opt/ramshala/bin/env.sh
+ExecStartPre=+/bin/bash -c 'set -a; . /etc/ramshala-admin.env; cd /opt/ramshala/app/server && /usr/local/bin/node scripts/db-bootstrap.js'
 EnvironmentFile=/etc/ramshala.env
 ExecStart=/usr/local/bin/node src/index.js
 Restart=always
@@ -232,7 +256,8 @@ LR`,
     // ---------- CloudFront (HTTPS for the app and the WhatsApp webhook) ----------
     // Passes the viewer's Host to the app as X-Forwarded-Host (used for the cross-site request check).
     const hostFn = new cf.Function(this, 'ForwardHost', {
-      code: cf.FunctionCode.fromInline("function handler(event){var r=event.request;if(r.headers.host){r.headers['x-forwarded-host']={value:r.headers.host.value};}return r;}"),
+      // Also sends www.<domain> visitors to <domain> (one canonical address).
+      code: cf.FunctionCode.fromInline("function handler(event){var r=event.request;var h=r.headers.host&&r.headers.host.value;if(h&&h.indexOf('www.')===0){var q=Object.keys(r.querystring).map(function(k){return k+'='+r.querystring[k].value}).join('&');return{statusCode:301,statusDescription:'Moved Permanently',headers:{location:{value:'https://'+h.slice(4)+r.uri+(q?'?'+q:'')}}};}if(h){r.headers['x-forwarded-host']={value:h};}return r;}"),
       runtime: cf.FunctionRuntime.JS_2_0,
     });
     const origin = new origins.HttpOrigin(ec2Dns, {
@@ -253,7 +278,7 @@ LR`,
       },
       priceClass: cf.PriceClass.PRICE_CLASS_200, // includes India edge locations
       httpVersion: cf.HttpVersion.HTTP2_AND_3,
-      ...(domainName && certificateArn ? { domainNames: [domainName], certificate: acm.Certificate.fromCertificateArn(this, 'Cert', certificateArn), minimumProtocolVersion: cf.SecurityPolicyProtocol.TLS_V1_2_2021 } : {}),
+      ...(domainName && certificateArn ? { domainNames: wwwRedirect ? [domainName, `www.${domainName}`] : [domainName], certificate: acm.Certificate.fromCertificateArn(this, 'Cert', certificateArn), minimumProtocolVersion: cf.SecurityPolicyProtocol.TLS_V1_2_2021 } : {}),
     });
 
     // ---------- Monitoring ----------
@@ -269,6 +294,9 @@ LR`,
       const alarm = (name, metric, threshold, op, desc) => new cw.Alarm(this, name, { metric, threshold, evaluationPeriods: 3, comparisonOperator: op, alarmDescription: desc, treatMissingData: cw.TreatMissingData.NOT_BREACHING }).addAlarmAction(new cwActions.SnsAction(topic));
       alarm('AppDown', new cw.Metric({ namespace: 'AWS/EC2', metricName: 'StatusCheckFailed', dimensionsMap: { InstanceId: instance.instanceId }, statistic: 'Maximum', period: cdk.Duration.minutes(5) }), 1, cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD, 'App server failing health checks');
       alarm('AppCpuHigh', new cw.Metric({ namespace: 'AWS/EC2', metricName: 'CPUUtilization', dimensionsMap: { InstanceId: instance.instanceId }, period: cdk.Duration.minutes(5) }), 85, cw.ComparisonOperator.GREATER_THAN_THRESHOLD, 'App server CPU above 85% for 15 minutes');
+      // Any error logged by the app (JSON logs with "level":"error") → e-mail.
+      const errors = new logs.MetricFilter(this, 'AppErrors', { logGroup, filterPattern: logs.FilterPattern.stringValue('$.level', '=', 'error'), metricNamespace: 'Ramshala', metricName: 'AppErrors', metricValue: '1', defaultValue: 0 });
+      new cw.Alarm(this, 'AppErrorsAlarm', { metric: errors.metric({ statistic: 'Sum', period: cdk.Duration.minutes(5) }), threshold: 5, evaluationPeriods: 1, comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD, alarmDescription: '5+ app errors in 5 minutes', treatMissingData: cw.TreatMissingData.NOT_BREACHING }).addAlarmAction(new cwActions.SnsAction(topic));
       alarm('DbStorageLow', db.metricFreeStorageSpace({ period: cdk.Duration.minutes(15) }), 2 * 1024 ** 3, cw.ComparisonOperator.LESS_THAN_THRESHOLD, 'Database has less than 2 GB free');
 
       new budgets.CfnBudget(this, 'Budget', {

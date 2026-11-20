@@ -24,7 +24,7 @@ function studentMarksText(s,q){const ser=seriesOf(s.id);const b=batchIn(q).filte
  const latest={};f.forEach(x=>latest[x.b.id]=x);return`${s.name} — latest marks:\n`+Object.values(latest).map(x=>`• ${x.b.subject}, ${x.e.name} (${fd(x.e.date)}): ${x.m.score}/${x.e.max_marks} (${x.pct}%)`).join('\n')}
 function studentAttText(s){const a=attOf(s.id,30);return`${s.name} — last 30 days: present ${a.present} of ${a.total} classes (${a.pct??'–'}%).`+(a.absDates.length?`\nAbsent on: ${a.absDates.map(fd).join(', ')}.`:'\nNo absences. 👏')}
 
-function askOwner(q){const tr=[];const c=classify(q);tr.push([`BERT check: ${c.related?'related':'not related'} (${c.conf})`,c.related?'gr':'rd']);
+function askOwner(q){const tr=[];const c=classify(q);tr.push([`Related check: ${c.related?'related':'not related'} (${c.conf})`,c.related?'gr':'rd']);
  if(!c.related)return{text:"That doesn't look related to Sunrise Tutorials, so I won't guess. Ask me about students, marks, attendance, fees, enquiries or the centre's own knowledge.",trace:tr};
  const ql=q.toLowerCase();let it,txt;
  if(/(n'?t|not|un)\s*paid|unpaid|pending fee|fees? (pending|due)|overdue|not paid|hasn'?t paid|haven'?t paid|fee defaulter/.test(ql)){it='fees.unpaid';const u=unpaid();
@@ -50,7 +50,7 @@ function askOwner(q){const tr=[];const c=classify(q);tr.push([`BERT check: ${c.r
  const rag=ragAnswer(q,tr);if(rag)return{text:rag,trace:tr};tr.push(['Unsure → no guess','yl']);
  return{text:"I'm not sure about that from Sunrise Tutorials' data or uploaded knowledge. Try rephrasing, or upload a document that covers it in Knowledge.",trace:tr}}
 
-function askParent(pid,q){const tr=[];const kids=childrenOf(pid);const ql=q.toLowerCase();const c=classify(q);tr.push([`BERT check: ${c.related?'related':'not related'} (${c.conf})`,c.related?'gr':'rd']);
+function askParent(pid,q){const tr=[];const kids=childrenOf(pid);const ql=q.toLowerCase();const c=classify(q);tr.push([`Related check: ${c.related?'related':'not related'} (${c.conf})`,c.related?'gr':'rd']);
  if(!c.related)return{text:"Sorry, I can only help with Sunrise Tutorials questions — your child's marks, attendance, fees, class timings or admissions.",trace:tr};
  const others=namesIn(q,S.students.filter(s=>!kids.includes(s)));if(others.length&&!namesIn(q,kids).length){tr.push(['Privacy guard: other child','rd']);return{text:`For privacy, I can only share details about ${kids.map(k=>k.name.split(' ')[0]).join(' / ')}.`,trace:tr}}
  const k=kids[0];let it,txt;
@@ -68,7 +68,7 @@ function askParent(pid,q){const tr=[];const kids=childrenOf(pid);const ql=q.toLo
  const rag=ragAnswer(q,tr);if(rag)return{text:rag,trace:tr};
  tr.push(['Unsure → handed to Sunrise Tutorials','yl']);return{text:"I'm not fully sure about this one, so I've passed your question to the Sunrise Tutorials office. They'll reply here soon.",trace:tr,handover:true}}
 
-function askNew(q){const tr=[];const ql=q.toLowerCase();const c=classify(q);tr.push([`BERT check: ${c.related?'related':'not related'} (${c.conf})`,c.related?'gr':'rd']);
+function askNew(q){const tr=[];const ql=q.toLowerCase();const c=classify(q);tr.push([`Related check: ${c.related?'related':'not related'} (${c.conf})`,c.related?'gr':'rd']);
  let lead=S.leads.find(l=>l.id==='lnew');if(!lead){lead={id:'lnew',centre_id:'c1',name:'New WhatsApp enquiry',whatsapp_no:'99000 12345',course:'Not shared yet',stage:'New',next_followup:ymd(addDays(1))};S.leads.unshift(lead);log(S,'system','enquiry.created — new WhatsApp number 99000 12345','leads');tr.push(['enquiry.created','or'])}
  if(!c.related)return{text:"Hi! This is Sunrise Tutorials. I can help with courses, batch timings, fees and admissions. Which class and board is your child in?",trace:tr};
  const m=ql.match(/\b(8|9|10)(?:th)?\b|puc\s*(1|2|i{1,2})/);const brd=(ql.match(/cbse|icse|state|karnataka puc/)||[])[0];

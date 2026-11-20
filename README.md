@@ -55,6 +55,8 @@ npm test                      # lint + unit + API + infrastructure tests
 npm run test:all              # + browser (desktop, phone, accessibility) and load tests
 ```
 
+**Going live?** See [docs/LAUNCH.md](docs/LAUNCH.md) for the launch checklist and handover notes.
+
 See [docs/TESTING.md](docs/TESTING.md) for every kind of test and [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
 
 The first `npm run dev` creates a demo centre: owner **98765 43210 / ramshala-demo**, teacher **98450 10001 / teacher-demo**. Delete `server/.devdb` to start fresh.
@@ -163,7 +165,7 @@ The landing page and `/#demo` still deploy on Vercel exactly as before (`vercel.
 
 - App layout and design tokens adapted from **TailAdmin** free Tailwind dashboard template (MIT License, © TailAdmin); brand colour changed to Ramshala green.
 - Landing page layout adapted from [Landwind](https://github.com/themesberg/landwind) by Themesberg (MIT).
-- Charts: ApexCharts (MIT). PDFs: jsPDF + jspdf-autotable (MIT). Font: Outfit (Google Fonts, OFL).
+- Charts: ApexCharts (MIT). PDFs: jsPDF + jspdf-autotable (MIT), bundled locally.
 - Landing photos in `src/img/` were AI-generated in Canva (illustrative, not real people).
 
 Brand: green `#0B6E4F`, marigold `#F59E0B`. No purple.

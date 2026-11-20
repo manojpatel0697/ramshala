@@ -1,5 +1,6 @@
 // Centre details, logo, WhatsApp connection and full data export.
 import { Router } from 'express';
+import { sniffImage } from '../../services/filetype.js';
 import multer from 'multer';
 import { z } from 'zod';
 import { one, many, q, tx } from '../../db.js';
@@ -25,7 +26,8 @@ r.patch('/centre', ...W, async (req, res) => {
   res.json({ ok: true });
 });
 r.post('/centre/logo', ...W, upload.single('logo'), async (req, res) => {
-  const f = req.file; if (!f || !/^image\/(png|jpeg|webp)$/.test(f.mimetype)) throw bad('Upload a PNG, JPG or WebP image');
+  const f = req.file; const type = f && sniffImage(f.buffer); if (!type) throw bad('Upload a PNG, JPG or WebP image');
+  f.mimetype = type;
   if (f.size > 1024 * 1024) throw bad('Logo must be under 1 MB');
   const key = `centres/${req.user.centre_id}/logo-${Date.now()}.${f.mimetype.split('/')[1]}`;
   await putFile(key, f.buffer, f.mimetype);

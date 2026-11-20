@@ -27,7 +27,7 @@ h1,h2,h3,h4{font-weight:600;letter-spacing:-.01em}
 .tuser{display:flex;align-items:center;gap:10px;font-weight:500;color:var(--ink)}
 .tuser .av{width:44px;height:44px}
 main{padding:24px 24px 8px;max-width:1440px}
-.ph{margin-bottom:22px}.ph h2{font-size:22px;font-weight:600}
+.ph{margin-bottom:22px}.ph h1{font-size:22px;font-weight:600}
 .card{border-radius:16px;padding:20px 24px;box-shadow:none;margin-bottom:24px}
 .card h3{font-size:17px;font-weight:600;margin-bottom:16px}
 .grid{gap:24px}

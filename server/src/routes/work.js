@@ -11,6 +11,7 @@ import { todayISO } from '../services/dates.js';
 import { analyze, ocrEnabled, reviewFromRows, rowsFromTextract } from '../services/ocr.js';
 import { hasFeature } from '../services/plans.js';
 import { putFile } from '../services/storage.js';
+import { sniffImage } from '../services/filetype.js';
 import { bumpUsage, usageCount } from '../services/usage.js';
 
 const r = Router();
@@ -41,7 +42,8 @@ r.post('/voice/parse', ...W, needFeature('voice', 'Voice marks'), async (req, re
 
 /* Photo of a printed/handwritten marks sheet → rows to review (Amazon Textract). */
 r.post('/ocr', ...W, needFeature('ocr', 'Photo of marks sheet'), upload.single('photo'), async (req, res) => {
-  const f = req.file; if (!f || !/^image\/(png|jpeg)$/.test(f.mimetype)) throw bad('Upload a JPG or PNG photo of the marks sheet');
+  const f = req.file; const type = f && sniffImage(f.buffer); if (!type || type === 'image/webp') throw bad('Upload a JPG or PNG photo of the marks sheet');
+  f.mimetype = type;
   if (!ocrEnabled()) throw new HttpError(501, 'Photo reading is not switched on for this server yet.');
   const { batch_id } = parse(z.object({ batch_id: z.string().uuid() }), req.body);
   const b = (await allowedBatches(req.user)).find(x => x.id === batch_id); if (!b) throw forbidden('That is not one of your batches');

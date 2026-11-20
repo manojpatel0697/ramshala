@@ -40,3 +40,14 @@ const fd=s=>{const d=new Date(s+'T00:00');return `${d.getDate()} ${MON[d.getMont
 const nowT=()=>{const d=new Date();return `${pad(d.getHours())}:${pad(d.getMinutes())}`};
 function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
+
+/* Optional analytics (GA4), loaded only after the visitor allows it. GA4_ID is set at build time (env GA4_ID). */
+const GA4_ID='{{GA4}}';
+const consentGiven=()=>{try{return localStorage.getItem('rs-consent')}catch(e){return null}};
+function loadAnalytics(){if(!GA4_ID||consentGiven()!=='all'||window.gtag)return;window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};gtag('js',new Date());gtag('config',GA4_ID,{anonymize_ip:true});const s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id='+GA4_ID;document.head.appendChild(s)}
+const cookieBanner=()=>GA4_ID&&(U.consentAsk||!consentGiven())?`<div class="ckb" role="dialog" aria-label="Cookie choice"><p>We use one essential cookie to keep you logged in. With your permission we also count visits (Google Analytics) to improve Ramshala. <a href="/cookies">Cookie policy</a></p><div class="row"><button class="btn ghost sm" data-act="ckessential">Only essential</button><button class="btn blue sm" data-act="ckall">Allow analytics</button></div></div>`:'';
+
+/* PDF and chart libraries (~1 MB) load only when the app is opened, not on the landing page. */
+let VENDOR=null;
+function loadVendor(){if(VENDOR)return VENDOR;const one=src=>new Promise((ok,fail)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=fail;document.head.appendChild(s)});
+ VENDOR=Promise.all([one('/vendor/jspdf.umd.min.js').then(()=>one('/vendor/jspdf.plugin.autotable.min.js')),one('/vendor/apexcharts.min.js')]).then(()=>{try{render()}catch(e){}}).catch(()=>{VENDOR=null});return VENDOR}

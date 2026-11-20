@@ -8,3 +8,14 @@
 footer.af a{text-decoration:underline}
 :focus-visible{outline:3px solid #F59E0B;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.brand{text-decoration:none;color:inherit}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.lwmenu{display:none;background:none;border:1px solid var(--line);border-radius:10px;padding:6px;color:var(--ink);cursor:pointer}
+.show-m{display:none}
+@media(max-width:700px){.lwmenu{display:inline-flex}.lwlinks.open{display:flex;position:absolute;top:68px;left:0;right:0;flex-direction:column;gap:4px;background:#fff;padding:12px 20px 18px;border-bottom:1px solid var(--line);box-shadow:0 12px 24px rgba(16,24,40,.08);z-index:60}.lwlinks.open a{padding:10px 0;font-size:17px}.lwlinks.open .show-m{display:block}.lwh .lwc{position:relative}}
+.wafloat{position:fixed;right:18px;bottom:18px;width:56px;height:56px;border-radius:50%;background:#128C7E;display:grid;place-items:center;box-shadow:0 8px 20px rgba(0,0,0,.2);z-index:70}
+.wafloat:hover{background:#075E54}
+.ckb{position:fixed;left:16px;right:16px;bottom:16px;max-width:560px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:0 12px 32px rgba(16,24,40,.18);z-index:80;font-size:15px}.ckb p{margin:0 0 10px}.ckb a{color:var(--pri)}
+body.is-busy main button,body.is-busy .drawer button{opacity:.6;pointer-events:none}body.is-busy{cursor:progress}
+.lwfoot a,.lwfoot span{display:block}
+img[width][height]{height:auto}

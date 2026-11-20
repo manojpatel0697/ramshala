@@ -7,7 +7,7 @@ before(async () => { app = await startApp(); });
 after(() => app.stop());
 
 test('new centre setup: batch, teacher temp password, student, fee generation, plan limits', async () => {
-  const o = app.client(); assert.equal((await o.post('/auth/signup', { centreName: 'Bright Minds Academy', city: 'Mysuru', ownerName: 'Kavya', phone: '9000011111', password: 'brightminds1' })).status, 201);
+  const o = app.client(); assert.equal((await o.post('/auth/signup', { agree: true, centreName: 'Bright Minds Academy', city: 'Mysuru', ownerName: 'Kavya', phone: '9000011111', password: 'brightminds1' })).status, 201);
   const t = (await o.post('/teachers', { name: 'Deepa', phone: '9000022222' })).body; assert.ok(t.tempPassword);
   const tid = (await o.get('/state')).body.users.find(u => u.role === 'teacher').id;
   assert.equal((await o.post('/batches', { cls: '10th A', subject: 'maths', teacher_id: tid, days: [1, 3, 5], time: '5:00 – 6:00 PM' })).status, 400, 'class must exist first');
@@ -54,7 +54,7 @@ test('new centre setup: batch, teacher temp password, student, fee generation, p
 
 test('computer institute: courses, adult learners, instalment and one-time fees, course completion', async () => {
   const o = app.client();
-  assert.equal((await o.post('/auth/signup', { centreName: 'Byte Computer Academy', city: 'Hubballi', ownerName: 'Irfan', phone: '9000077777', password: 'byte-academy-1', kind: 'computer' })).status, 201);
+  assert.equal((await o.post('/auth/signup', { agree: true, centreName: 'Byte Computer Academy', city: 'Hubballi', ownerName: 'Irfan', phone: '9000077777', password: 'byte-academy-1', kind: 'computer' })).status, 201);
   await o.post('/classes', { name: 'Tally Prime with GST', board: '3-month course' });
   await o.post('/classes', { name: 'Python Programming' });
   await o.post('/batches', { cls: 'Tally Prime with GST', subject: 'Morning batch', days: [0, 6], time: '8:00 – 9:30 AM' });

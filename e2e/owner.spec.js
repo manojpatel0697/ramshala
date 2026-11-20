@@ -4,7 +4,7 @@ import { loginOwner, nav, toast } from './helpers.js';
 test.beforeEach(async ({ page }) => { await loginOwner(page); });
 
 test('dashboard shows live numbers, charts and parent questions', async ({ page }) => {
-  await expect(page.locator('main h2').first()).toContainText('Lakshmi');
+  await expect(page.locator('main h1').first()).toContainText('Lakshmi');
   await expect(page.locator('.kpi, .card').first()).toBeVisible();
   await expect(page.locator('.apexcharts-canvas').first()).toBeVisible();
   await expect(page.getByText('Parent questions handed to you')).toBeVisible();
@@ -13,7 +13,7 @@ test('dashboard shows live numbers, charts and parent questions', async ({ page 
 test('every owner screen opens without errors', async ({ page }) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   for (const v of ['students', 'marks', 'attendance', 'fees', 'enquiries', 'notices', 'chats', 'team', 'settings', 'ai', 'knowledge', 'audit', 'dashboard']) {
-    await nav(page, v); await expect(page.locator('main h2').first()).toBeVisible();
+    await nav(page, v); await expect(page.locator('main h1').first()).toBeVisible();
   }
   expect(errors).toEqual([]);
 });

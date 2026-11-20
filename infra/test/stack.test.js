@@ -59,7 +59,7 @@ test('CloudFront: HTTPS only, secret origin header, caching off for the app', ()
 });
 
 test('secrets are generated, never hard-coded', () => {
-  assert.equal(Object.keys(t.findResources('AWS::SecretsManager::Secret')).length, 3);
+  assert.equal(Object.keys(t.findResources('AWS::SecretsManager::Secret')).length, 4);
   const json = JSON.stringify(t.toJSON());
   assert.doesNotMatch(json, /ramshala-demo|teacher-demo|dev-only-secret/);
 });
@@ -79,10 +79,23 @@ test('alerts and monthly budget when an e-mail is given; none without', () => {
 
 test('custom domain wires the certificate and TLS 1.2', () => {
   const d = synth({ domainName: 'app.ramshala.in', certificateArn: 'arn:aws:acm:us-east-1:123456789012:certificate/abc' });
-  d.hasResourceProperties('AWS::CloudFront::Distribution', { DistributionConfig: Match.objectLike({ Aliases: ['app.ramshala.in'], ViewerCertificate: Match.objectLike({ MinimumProtocolVersion: 'TLSv1.2_2021' }) }) });
+  d.hasResourceProperties('AWS::CloudFront::Distribution', { DistributionConfig: Match.objectLike({ Aliases: ['app.ramshala.in', 'www.app.ramshala.in'], ViewerCertificate: Match.objectLike({ MinimumProtocolVersion: 'TLSv1.2_2021' }) }) });
 });
 
 test('no NAT gateway or load balancer (keeps the bill small)', () => {
   t.resourceCountIs('AWS::EC2::NatGateway', 0);
   t.resourceCountIs('AWS::ElasticLoadBalancingV2::LoadBalancer', 0);
+});
+
+test('app connects as a limited database user; master credentials only for migrations', () => {
+  const ud = JSON.stringify(t.findResources('AWS::EC2::Instance'));
+  assert.match(ud, /PGUSER=ramshala_app/); assert.match(ud, /SKIP_MIGRATIONS=true/); assert.match(ud, /db-bootstrap\.js/);
+});
+
+test('uploads are versioned; app errors raise an alarm; www redirects to the main domain', () => {
+  t.hasResourceProperties('AWS::S3::Bucket', { VersioningConfiguration: { Status: 'Enabled' } });
+  t.hasResourceProperties('AWS::Logs::MetricFilter', { FilterPattern: '{ $.level = "error" }' });
+  const d = synth({ domainName: 'ramshala.in', certificateArn: 'arn:aws:acm:us-east-1:123456789012:certificate/abc' });
+  d.hasResourceProperties('AWS::CloudFront::Distribution', { DistributionConfig: Match.objectLike({ Aliases: ['ramshala.in', 'www.ramshala.in'] }) });
+  assert.match(JSON.stringify(d.findResources('AWS::CloudFront::Function')), /statusCode:301/);
 });

@@ -105,6 +105,6 @@ function addDoc(s,title,text,by,quiet){const id='kd'+(++s.seq);s.knowledge_docs.
  if(cur.trim())s.knowledge_chunks.push({id:'kc'+(++s.seq),doc_id:id,text:cur.trim()});
  if(!quiet)log(s,by,`Uploaded knowledge "${title}" (${s.knowledge_chunks.filter(c=>c.doc_id===id).length} chunks embedded)`);return id}
 function log(s,uid,txt,entity){(s.audit_log=s.audit_log||[]).unshift({id:'al'+(++s.seq),centre_id:'c1',user_id:uid,entity:entity||'',text:txt,at:new Date().toISOString()})}
-function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
+function save(){DIRTY.clear();try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
 function load(){try{const x=localStorage.getItem(LS);if(x){S=JSON.parse(x);return}}catch(e){}S=seed();save()}
 

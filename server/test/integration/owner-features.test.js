@@ -35,7 +35,7 @@ test('WhatsApp connection: token stored encrypted, number cannot be shared betwe
   const row = (await app.q(`SELECT wa_token_enc FROM centres WHERE wa_phone_number_id='555000111'`)).rows[0];
   assert.ok(row.wa_token_enc && !row.wa_token_enc.includes('EAAG'), 'encrypted at rest');
   assert.equal((await o.get('/state')).body.centres[0].wa_connected, true);
-  const x = app.client(); await x.post('/auth/signup', { centreName: 'Copycat Centre', ownerName: 'Cc', phone: '9000000501', password: 'copycat-pass' });
+  const x = app.client(); await x.post('/auth/signup', { agree: true, centreName: 'Copycat Centre', ownerName: 'Cc', phone: '9000000501', password: 'copycat-pass' });
   assert.equal((await x.put('/centre/whatsapp', { phone_number_id: '555000111', token: 't' })).status, 400);
   assert.equal((await o.put('/centre/whatsapp', { phone_number_id: '', token: '' })).status, 200, 'disconnect');
 });
@@ -104,4 +104,15 @@ test('export contains everything for the centre', async () => {
   const r = await o.get('/export');
   assert.equal(r.status, 200); assert.match(r.headers.get('content-disposition'), /ramshala-export/);
   assert.ok(r.body.students.length && r.body.attendance_all.length && r.body.payments.length);
+});
+
+test('robots.txt, sitemap.xml, legal pages and the 404 page', async () => {
+  const root = app.base.replace('/api', '');
+  const robots = await (await fetch(root + '/robots.txt')).text();
+  assert.match(robots, /Disallow: \/app/); assert.match(robots, /Sitemap: http/);
+  const sm = await (await fetch(root + '/sitemap.xml')).text();
+  for (const p of ['/privacy', '/terms', '/refund', '/cookies', '/grievance']) { assert.ok(sm.includes(p)); assert.equal((await fetch(root + p)).status, 200, p); }
+  const nf = await fetch(root + '/no-such-page'); assert.equal(nf.status, 404); assert.match(await nf.text(), /Page not found/);
+  const home = await (await fetch(root + '/')).text(); assert.match(home, /<link rel="canonical" href="http[^"]+\/">/); assert.match(home, /og:image" content="http/);
+  assert.equal((await fetch(root + '/app')).headers.get('x-robots-tag'), 'noindex');
 });

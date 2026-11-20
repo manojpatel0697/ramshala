@@ -195,7 +195,7 @@ export function createBrain(S, o) {
   const curMonth = () => { const d = toDate(T); return MON[d.getMonth()]; };
 
   function askOwner(q) {
-    const tr = []; const c = classify(q); tr.push([`BERT check: ${c.related ? 'related' : 'not related'} (${c.conf})`, c.related ? 'gr' : 'rd']);
+    const tr = []; const c = classify(q); tr.push([`Related check: ${c.related ? 'related' : 'not related'} (${c.conf})`, c.related ? 'gr' : 'rd']);
     if (!c.related) return { text: `That doesn't look related to ${CN}, so I won't guess. Ask me about students, marks, attendance, fees, enquiries or the centre's own knowledge.`, trace: tr };
     const ql = q.toLowerCase(); let it, txt;
     if (/(n'?t|not|un)\s*paid|unpaid|pending fee|fees? (pending|due)|overdue|not paid|hasn'?t paid|haven'?t paid|fee defaulter/.test(ql)) {
@@ -249,7 +249,7 @@ export function createBrain(S, o) {
 
   function askParent(pid, q) {
     const tr = []; const kids = childrenOf(pid); const ql = q.toLowerCase(); const c = classify(q);
-    tr.push([`BERT check: ${c.related ? 'related' : 'not related'} (${c.conf})`, c.related ? 'gr' : 'rd']);
+    tr.push([`Related check: ${c.related ? 'related' : 'not related'} (${c.conf})`, c.related ? 'gr' : 'rd']);
     if (!kids.length) return { text: `Sorry, I couldn't find the student record for this number. I've passed your message to the ${CN} office.`, trace: tr, handover: true };
     if (!c.related) return { text: `Sorry, I can only help with ${CN} questions — marks, attendance, fees, class timings or admissions.`, trace: tr };
     const others = namesIn(q, S.students.filter(s => !kids.includes(s)));
@@ -287,7 +287,7 @@ export function createBrain(S, o) {
   /** Unknown number (admission enquiry). Returns lead changes for the caller to save. */
   function askNew(q, lead) {
     const tr = []; const ql = q.toLowerCase(); const c = classify(q); const upd = {};
-    tr.push([`BERT check: ${c.related ? 'related' : 'not related'} (${c.conf})`, c.related ? 'gr' : 'rd']);
+    tr.push([`Related check: ${c.related ? 'related' : 'not related'} (${c.conf})`, c.related ? 'gr' : 'rd']);
     if (lead.isNew) tr.push(['enquiry.created', 'or']);
     if (!c.related) return { text: `Hi! This is ${CN}. I can help with courses, batch timings, fees and admissions. ${ASKCLASS}`, trace: tr, lead: upd };
     const own = classesIn(q); const ownName = own.length ? ((S.classes || []).find(c => c.label === own[0])?.name || own[0]) : null;

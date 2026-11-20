@@ -25,6 +25,9 @@ export async function brainFor(centre, question) {
 export async function handleInbound(centre, phone, text, opt = {}) {
   const sub = subscription(centre);
   const parent = await one('SELECT p.*, EXISTS(SELECT 1 FROM consents k WHERE k.parent_id=p.id AND k.revoked_at IS NULL) AS consent FROM parents p WHERE centre_id=$1 AND whatsapp_no=$2', [centre.id, phone]);
+  // DPDP: "STOP" withdraws WhatsApp consent, "START" gives it again — handled before any AI.
+  const keyword = text.trim().toUpperCase().replace(/[^A-Z]/g, '');
+  if (parent && ['STOP', 'UNSUBSCRIBE', 'START'].includes(keyword)) return consentKeyword(centre, parent, phone, text, keyword === 'START', opt);
   const { brain } = await brainFor(centre, text);
   const aiOn = hasFeature(sub, 'parent_ai') && !sub.readOnly && (await usageCount(centre.id, 'parent_ai')) < sub.limits.parentAiChats;
 
@@ -70,5 +73,20 @@ export async function handleInbound(centre, phone, text, opt = {}) {
     await db.query(`INSERT INTO messages(centre_id,parent_id,lead_id,phone,direction,template,status,text,trace,wa_message_id,simulated)
       VALUES ($1,$2,$3,$4,'out',$5,$6,$7,$8,$9,$10)`, [centre.id, parentId, leadId, phone, template, status, reply.text, JSON.stringify(reply.trace || []), waId, !!opt.simulated]);
     return { inId: inMsg.id, text: reply.text, trace: reply.trace, handover, status };
+  });
+}
+
+async function consentKeyword(centre, parent, phone, text, grant, opt) {
+  return tx(async db => {
+    if (grant && !parent.consent) await db.query('INSERT INTO consents(centre_id,parent_id,channel) VALUES ($1,$2,$3)', [centre.id, parent.id, 'whatsapp']);
+    if (!grant && parent.consent) await db.query('UPDATE consents SET revoked_at=CURRENT_DATE WHERE parent_id=$1 AND revoked_at IS NULL', [parent.id]);
+    await audit(db, centre.id, null, `${grant ? 'Consent given' : 'Consent withdrawn'} by ${parent.name} on WhatsApp (${grant ? 'START' : 'STOP'})`, 'consents');
+    const reply = grant ? `Thank you. You will get answers from ${centre.name} on WhatsApp again. Reply STOP at any time to stop.`
+      : `You have been unsubscribed. ${centre.name} will not send automatic WhatsApp replies to this number. Reply START to subscribe again.`;
+    const inMsg = (await db.query(`INSERT INTO messages(centre_id,parent_id,phone,direction,status,text,wa_message_id,simulated) VALUES ($1,$2,$3,'in','received',$4,$5,$6) RETURNING id`, [centre.id, parent.id, phone, text, opt.waMessageId || null, !!opt.simulated])).rows[0];
+    let status = opt.simulated ? 'simulated' : 'sent';
+    if (!opt.simulated) { try { const r = await sendText(centre, phone, reply); if (r.skipped) status = 'not_sent'; } catch (e) { status = 'failed'; logger.warn('whatsapp send failed', { centre: centre.id, err: e }); } }
+    await db.query(`INSERT INTO messages(centre_id,parent_id,phone,direction,template,status,text,simulated) VALUES ($1,$2,$3,'out','consent_reply',$4,$5,$6)`, [centre.id, parent.id, phone, status, reply, !!opt.simulated]);
+    return { inId: inMsg.id, text: reply, trace: [[grant ? 'Consent given (START)' : 'Consent withdrawn (STOP)', 'or']], handover: false, status };
   });
 }
