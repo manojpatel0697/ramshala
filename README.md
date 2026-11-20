@@ -1,6 +1,6 @@
 # Ramshala
 
-**Tuition centre management** — marks by voice, attendance in a tap, fee receipts in a click, and parents get answers on WhatsApp about their own child only.
+**Tuition, coaching and training centre management** — for school tuitions, exam coaching, computer/IT institutes, spoken English & languages, music/dance/art classes. Marks by voice, attendance in a tap, fee receipts in a click, and parents get answers on WhatsApp about their own child only.
 A product of **Theramify Technologies**, Bengaluru · [theramify.in](https://theramify.in)
 
 | URL | What it is |
@@ -12,6 +12,11 @@ A product of **Theramify Technologies**, Bengaluru · [theramify.in](https://the
 ## What's in the real app (`/app`)
 
 - **Sign-up:** a centre owner creates the centre with their mobile number → 7-day free trial with every Growth feature.
+- **Every kind of institute:** at sign-up the owner picks what they teach (school tuition, exam coaching, computer/IT, languages, music/dance/arts, other). The app then uses the right words (Class vs Course, Teacher vs Trainer, Subject vs Batch name) and defaults.
+- **Adult learners:** for computer, language and hobby courses the student can be their own WhatsApp contact — no parent needed.
+- **Fee types:** monthly, every 3 months, one-time course fee, or a course fee split into monthly instalments (e.g. ₹9,000 in 3 parts). Course fees are created when the student joins; monthly ones are generated each month.
+- **Course completion:** mark a student's course completed and download a certificate of completion (PDF).
+- **Any day:** batches can run on Sundays too (weekend batches).
 - **Classes are the owner's own:** any class or course name ("Class 6", "8th Std", "PUC 1", "NEET 2027", "Spoken English") with optional sections (A, B, C…) and board. Renaming a class moves its batches, students, fee plan and notices with it. Voice marks and the AI recognise the centre's own class names.
 - **Owner:** dashboard, students, marks & exams, attendance, fees & numbered receipts (PDF), enquiries, notices, WhatsApp chats, teachers & timetable, settings, Owner AI, knowledge, audit log, full data export.
 - **Teachers:** own login (owner creates it, teacher sets their own password at first login). Speak or type marks and absentees, photo of the marks sheet → data (Amazon Textract), tap attendance. Nothing is saved until the teacher confirms. Teachers only see their own classes — no fees, no parent numbers.

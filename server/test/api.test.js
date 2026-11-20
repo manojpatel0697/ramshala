@@ -196,3 +196,39 @@ test('security: cross-site POST refused, student delete removes parent data (DPD
   assert.equal((await q('SELECT count(*)::int n FROM parents WHERE id=$1', [pid])).rows[0].n, 0);
   assert.equal((await q('SELECT count(*)::int n FROM marks WHERE student_id=$1', [st.id])).rows[0].n, 0);
 });
+
+test('computer institute: courses, adult learners, instalment and one-time fees, course completion', async () => {
+  const o = client();
+  assert.equal((await o.post('/auth/signup', { centreName: 'Byte Computer Academy', city: 'Hubballi', ownerName: 'Irfan', phone: '9000077777', password: 'byte-academy-1', kind: 'computer' })).status, 201);
+  await o.post('/classes', { name: 'Tally Prime with GST', board: '3-month course' });
+  await o.post('/classes', { name: 'Python Programming' });
+  await o.post('/batches', { cls: 'Tally Prime with GST', subject: 'Morning batch', days: [0, 6], time: '8:00 – 9:30 AM' });
+  assert.equal((await o.put('/fee-plans', { cls: 'Tally Prime with GST', amount: 9000, cycle: 'installments', installments: 3 })).status, 200);
+  assert.equal((await o.put('/fee-plans', { cls: 'Python Programming', amount: 12000, cycle: 'one_time' })).status, 200);
+  assert.equal((await o.post('/students', { name: 'Ramya K', cls: 'Tally Prime with GST', whatsapp: '9000088888', self: true, consent: true })).status, 201, 'adult learner, no parent');
+  assert.equal((await o.post('/students', { name: 'Arun M', cls: 'Python Programming', whatsapp: '9000099999', self: true, consent: true })).status, 201);
+  assert.equal((await o.post('/students', { name: 'Kid', cls: 'Python Programming', whatsapp: '9000099990' })).status, 400, 'parent name needed unless adult');
+  const s = (await o.get('/state')).body;
+  assert.equal(s.centres[0].kind, 'computer');
+  const ramya = s.students.find(x => x.name === 'Ramya K');
+  const dues = s.fee_dues.filter(d => d.student_id === ramya.id);
+  assert.deepEqual(dues.map(d => d.note), ['Instalment 1 of 3', 'Instalment 2 of 3', 'Instalment 3 of 3']);
+  assert.equal(dues.reduce((a, d) => a + d.amount, 0), 9000);
+  assert.equal(s.student_parents.find(x => x.student_id === ramya.id).relation, 'Self');
+  assert.ok(s.knowledge_docs.find(d => d.title === 'Fee rules').text.includes('payable in 3 monthly instalments'));
+  // monthly generation must not double-bill course fees
+  const now = new Date(); const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  assert.equal((await o.post('/fees/generate', { period: `${mon[now.getMonth()]} ${now.getFullYear()}` })).body.created, 0);
+  // the learner asks on WhatsApp herself
+  const pid = s.student_parents.find(x => x.student_id === ramya.id).parent_id;
+  const fee = (await o.post('/ai/parent-sim', { parent_id: pid, q: 'How much fee is pending?' })).body;
+  assert.match(fee.text, /Instalment 1 of 3/);
+  const sun = (await o.post('/ai/parent-sim', { parent_id: pid, q: 'Is there class on Sunday?' })).body;
+  assert.match(sun.text, /Yes, Ramya has class on Sunday/);
+  const enq = (await o.post('/ai/parent-sim', { parent_id: 'new', phone: '9000012121', q: 'hello' })).body;
+  assert.match(enq.text, /Which course are you interested in/);
+  // finish the course
+  assert.equal((await o.patch('/students/' + ramya.id, { status: 'completed' })).status, 200);
+  const after = (await o.get('/state')).body.students.find(x => x.id === ramya.id);
+  assert.equal(after.status, 'completed'); assert.ok(after.completed_on);
+});

@@ -23,7 +23,7 @@ export async function syncAutoDocs(db, centreId) {
   const { starterKnowledge } = await import('./brain.js');
   const c = (await db.query('SELECT * FROM centres WHERE id=$1', [centreId])).rows[0];
   const batches = (await db.query('SELECT cls, subject, days, time_text FROM batches WHERE centre_id=$1 ORDER BY cls, subject', [centreId])).rows;
-  const plans = (await db.query('SELECT cls, amount FROM fee_plans WHERE centre_id=$1 ORDER BY cls', [centreId])).rows;
+  const plans = (await db.query('SELECT cls, amount, cycle, installments FROM fee_plans WHERE centre_id=$1 ORDER BY cls', [centreId])).rows;
   await db.query(`DELETE FROM knowledge_docs WHERE centre_id=$1 AND file_key LIKE 'auto:%'`, [centreId]);
   const keys = ['auto:about', 'auto:batches', 'auto:fees'];
   const docs = starterKnowledge(c, batches, plans);

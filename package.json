@@ -8,5 +8,12 @@
     "build": "node scripts/build.mjs",
     "start": "npx --yes serve public -l 3000"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "apexcharts": "^3.54.1",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9"
+  }
 }

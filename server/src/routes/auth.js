@@ -18,13 +18,14 @@ r.post('/auth/signup', limiter, async (req, res) => {
   const b = parse(z.object({
     centreName: z.string().trim().min(2).max(80), city: z.string().trim().max(60).default(''),
     ownerName: z.string().trim().min(2).max(60), phone: z.string(), password,
+    kind: z.enum(['tuition', 'coaching', 'computer', 'language', 'arts', 'other']).default('tuition'),
   }), req.body);
   const phone = normPhone(b.phone); if (!phone) throw bad('Enter a valid 10-digit mobile number');
   if (await one('SELECT 1 FROM users WHERE phone=$1 AND active', [phone])) throw bad('This mobile number already has a Ramshala login. Log in instead.');
   const hash = await hashPassword(b.password);
   const user = await tx(async db => {
-    const c = (await db.query(`INSERT INTO centres(name,city,phone,receipt_prefix) VALUES ($1,$2,$3,$4) RETURNING *`,
-      [b.centreName, b.city, phone.slice(0, 5) + ' ' + phone.slice(5), b.centreName.replace(/[^A-Za-z ]/g, '').split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase() || 'RS'])).rows[0];
+    const c = (await db.query(`INSERT INTO centres(name,city,phone,receipt_prefix,kind) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [b.centreName, b.city, phone.slice(0, 5) + ' ' + phone.slice(5), b.centreName.replace(/[^A-Za-z ]/g, '').split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase() || 'RS', b.kind])).rows[0];
     const u = (await db.query(`INSERT INTO users(centre_id,name,phone,role,password_hash) VALUES ($1,$2,$3,'owner',$4) RETURNING id`, [c.id, b.ownerName, phone, hash])).rows[0];
     await syncAutoDocs(db, c.id);
     await audit(db, c.id, u.id, `Centre created — 7-day free trial started`, 'centre');

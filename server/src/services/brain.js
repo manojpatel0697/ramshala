@@ -2,6 +2,7 @@
 // and the voice-marks parser. Pure functions over a centre snapshot S (same shape the web app uses),
 // so the server and the app give the same answers. No external AI API is called.
 import { MON, DAY, DAYN, DAYFULL, fd, addDaysISO, toDate, ymd } from './dates.js';
+import { feeSentence } from './fees.js';
 
 const inr = n => '₹' + Number(n).toLocaleString('en-IN');
 const listJoin = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1));
@@ -9,7 +10,7 @@ const listJoin = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + '
 export const STOP = new Set('a an the is are was were be been to of in on for and or what which who whom how much many my me i you your our we it its this that there do does did has have had any all with by at from as can could will would please tell about get give show list kindly sir madam hi hello ok okay where when why there here he she his her him they them'.split(' '));
 export const stem = w => (w.length > 4 ? w.replace(/(ings|ing|ies|es|s)$/, '') : w);
 export const toks = s => (String(s).toLowerCase().match(/[a-z0-9]+/g) || []).filter(w => !STOP.has(w)).map(stem);
-export const DOMAIN = 'mark score test exam fee paid pay attendance absent present class batch timing time holiday admission join demo visit course student teacher math maths science physics chemistry biology english kannada result report enquiry tuition centre center notice pending due average avg risk syllabus board cbse icse state puc leave receipt upi refund draft parent child son daughter today week month monday tuesday wednesday thursday friday saturday sunday open close address location phone fees unit weak improve topper rank homework doubt one-to-one session'.split(' ').map(stem);
+export const DOMAIN = 'course module practical lab project certificate certification instalment installment emi level grade session lesson trainer training institute coaching computer typing coding programming software language spoken music dance art yoga practice performance mark score test exam fee paid pay attendance absent present class batch timing time holiday admission join demo visit course student teacher math maths science physics chemistry biology english kannada result report enquiry tuition centre center notice pending due average avg risk syllabus board cbse icse state puc leave receipt upi refund draft parent child son daughter today week month monday tuesday wednesday thursday friday saturday sunday open close address location phone fees unit weak improve topper rank homework doubt one-to-one session'.split(' ').map(stem);
 
 /** Split knowledge text into ~320-character chunks on sentence boundaries. */
 export function chunkText(text) {
@@ -51,6 +52,8 @@ export function fuzzy(name, pool) {
  */
 export function createBrain(S, o) {
   const T = o.today;
+  const KIND = o.kind || 'tuition'; const school = KIND === 'tuition' || KIND === 'coaching';
+  const ASKCLASS = school ? 'Which class and board is your child in?' : 'Which course are you interested in?';
   const CN = o.centreName || 'the centre';
   const since = n => addDaysISO(T, -n);
   const batch = id => S.batches.find(b => b.id === id);
@@ -232,7 +235,7 @@ export function createBrain(S, o) {
       if (ns.length) {
         const s = ns[0];
         if (/attend|absent|present|leave/.test(ql)) { it = 'student.attendance'; txt = studentAttText(s); }
-        else if (/fee|paid|pay/.test(ql)) { it = 'student.fees'; const d = dueOf(s.id); txt = d ? `${s.name}: ${d.period} fee ${inr(d.amount)} — ${d.status}${d.status !== 'paid' ? `, ${inr(bal(d))} pending` : ''}.` : `No fee due recorded for ${s.name} yet.`; }
+        else if (/fee|paid|pay/.test(ql)) { it = 'student.fees'; const d = dueOf(s.id); txt = d ? `${s.name}: ${d.note ? d.note + ' (' + d.period + ')' : d.period + ' fee'} ${inr(d.amount)} — ${d.status}${d.status !== 'paid' ? `, ${inr(bal(d))} pending` : ''}.` : `No fee due recorded for ${s.name} yet.`; }
         else { it = 'student.marks'; txt = studentMarksText(s, q); }
       }
     }
@@ -245,8 +248,8 @@ export function createBrain(S, o) {
   function askParent(pid, q) {
     const tr = []; const kids = childrenOf(pid); const ql = q.toLowerCase(); const c = classify(q);
     tr.push([`BERT check: ${c.related ? 'related' : 'not related'} (${c.conf})`, c.related ? 'gr' : 'rd']);
-    if (!kids.length) return { text: `Sorry, I couldn't find your child's record. I've passed your message to the ${CN} office.`, trace: tr, handover: true };
-    if (!c.related) return { text: `Sorry, I can only help with ${CN} questions — your child's marks, attendance, fees, class timings or admissions.`, trace: tr };
+    if (!kids.length) return { text: `Sorry, I couldn't find the student record for this number. I've passed your message to the ${CN} office.`, trace: tr, handover: true };
+    if (!c.related) return { text: `Sorry, I can only help with ${CN} questions — marks, attendance, fees, class timings or admissions.`, trace: tr };
     const others = namesIn(q, S.students.filter(s => !kids.includes(s)));
     if (others.length && !namesIn(q, kids).length) { tr.push(['Privacy guard: other child', 'rd']); return { text: `For privacy, I can only share details about ${kids.map(k => k.name.split(' ')[0]).join(' / ')}.`, trace: tr }; }
     const k = namesIn(q, kids)[0] || kids[0]; let it, txt;
@@ -261,7 +264,8 @@ export function createBrain(S, o) {
       it = 'child.fees'; const d = dueOf(k.id);
       if (!d) txt = `No fee is due for ${k.name} right now.`;
       else { const pay = S.payments.filter(p => p.due_id === d.id).at(-1);
-        txt = d.status === 'paid' ? `${d.period} fee of ${inr(d.amount)} for ${k.name} is paid (${pay ? pay.method + ', ' + fd(pay.paid_at) + ', receipt ' + pay.receipt_no : 'recorded'}). Thank you! 🙏` : `${d.period} fee for ${k.name}: ${inr(bal(d))} pending${d.status === 'partial' ? ' (part paid: ' + inr(paidOf(d)) + ')' : ''}, ${d.status === 'overdue' ? 'it was due on' : 'due by'} ${fd(d.due_date)}. You can pay in cash at the office or by UPI.`; }
+        const what = d.note ? `${d.note} (${d.period})` : `${d.period} fee`;
+        txt = d.status === 'paid' ? `${what} of ${inr(d.amount)} for ${k.name} is paid (${pay ? pay.method + ', ' + fd(pay.paid_at) + ', receipt ' + pay.receipt_no : 'recorded'}). Thank you! 🙏` : `${what} for ${k.name}: ${inr(bal(d))} pending${d.status === 'partial' ? ' (part paid: ' + inr(paidOf(d)) + ')' : ''}, ${d.status === 'overdue' ? 'it was due on' : 'due by'} ${fd(d.due_date)}. You can pay in cash at the office or by UPI.`; }
     } else {
       const di = DAYFULL.findIndex(d => ql.includes(d)); const today = toDate(T).getDay();
       const tm = /tomorrow/.test(ql) ? (today + 1) % 7 : /today/.test(ql) ? today : di;
@@ -283,7 +287,7 @@ export function createBrain(S, o) {
     const tr = []; const ql = q.toLowerCase(); const c = classify(q); const upd = {};
     tr.push([`BERT check: ${c.related ? 'related' : 'not related'} (${c.conf})`, c.related ? 'gr' : 'rd']);
     if (lead.isNew) tr.push(['enquiry.created', 'or']);
-    if (!c.related) return { text: `Hi! This is ${CN}. I can help with courses, batch timings, fees and admissions. Which class and board is your child in?`, trace: tr, lead: upd };
+    if (!c.related) return { text: `Hi! This is ${CN}. I can help with courses, batch timings, fees and admissions. ${ASKCLASS}`, trace: tr, lead: upd };
     const own = classesIn(q); const ownName = own.length ? ((S.classes || []).find(c => c.label === own[0])?.name || own[0]) : null;
     const m = ownName ? null : ql.match(/\b(?:class|std|grade)\s*(\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th)\b/); const brd = (ql.match(/cbse|icse|igcse|state board|state|ib\b|karnataka puc/) || [])[0];
     if (ownName || m || brd) {
@@ -294,7 +298,7 @@ export function createBrain(S, o) {
     if (/demo|visit|trial|book|meet|come/.test(ql)) {
       if (lead.stage === 'New') upd.stage = 'Demo booked'; upd.next_followup = addDaysISO(T, 1); tr.push(['Lead → Demo booked', 'or']);
       const course = upd.course || lead.course;
-      return { text: `Done ✅ I've noted your visit request. The office will confirm a time with you on this chat.${o.centreAddress ? `\nCentre: ${loc}.` : ''}${course === 'Not shared yet' ? '\n\nWhich class and board is your child in?' : ''}`, trace: tr, lead: upd };
+      return { text: `Done ✅ I've noted your visit request. The office will confirm a time with you on this chat.${o.centreAddress ? `\nCentre: ${loc}.` : ''}${course === 'Not shared yet' ? '\n\n' + ASKCLASS : ''}`, trace: tr, lead: upd };
     }
     const rag = ragAnswer(q, tr);
     if (rag) return { text: rag + ((upd.stage || lead.stage) === 'New' ? '\n\nWould you like to book a visit to the centre? Just reply "book a visit".' : ''), trace: tr, lead: upd };
@@ -346,8 +350,9 @@ export function createBrain(S, o) {
 /** Default knowledge documents for a new centre (built from its own batches and fee plans). */
 export function starterKnowledge(c, batches, plans) {
   const docs = [];
-  docs.push(['About ' + c.name, `${c.name}${c.city ? ' is a tuition centre in ' + c.city : ''}.${c.address ? ' Address and location: ' + c.address + '.' : ''}${c.phone ? ' Contact phone number: ' + c.phone + '.' : ''} Weekly tests are held so students know where they stand. One-to-one help is available for students who need extra attention.`]);
+  const kindName = { tuition: 'tuition centre', coaching: 'coaching institute', computer: 'computer training institute', language: 'language and spoken English institute', arts: 'music, dance and arts school', other: 'training institute' }[c.kind] || 'tuition centre';
+  docs.push(['About ' + c.name, `${c.name} is a ${kindName}${c.city ? ' in ' + c.city : ''}.${c.address ? ' Address and location: ' + c.address + '.' : ''}${c.phone ? ' Contact phone number: ' + c.phone + '.' : ''} Weekly tests are held so students know where they stand. One-to-one help is available for students who need extra attention.`]);
   if (batches.length) docs.push(['Batch timings', batches.map(b => `${b.cls} ${b.subject} class is on ${listJoin(b.days.map(d => DAYN[d]))} from ${String(b.time_text || b.time || '').replace(' – ', ' to ')}.`).join(' ')]);
-  if (plans.length) docs.push(['Fee rules', 'Monthly tuition fee is ' + listJoin(plans.map(f => `${Number(f.amount).toLocaleString('en-IN')} rupees for ${f.cls}`)) + '. Fees are due by the 10th of every month. Fees can be paid in cash at the office or by UPI. A receipt is given for every payment.']);
+  if (plans.length) docs.push(['Fee rules', 'Fees: ' + listJoin(plans.map(f => feeSentence(f))) + '. Fees are due by the 10th of the month. Fees can be paid in cash at the office or by UPI. A receipt is given for every payment.']);
   return docs;
 }

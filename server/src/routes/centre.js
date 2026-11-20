@@ -9,6 +9,7 @@ import { encrypt, tempPassword } from '../services/crypto.js';
 import { MON, fd, fyLabel, periodOf, todayISO, toDate, pad } from '../services/dates.js';
 import { addDoc, syncAutoDocs } from '../services/knowledge.js';
 import { STUDENT_GRACE } from '../services/plans.js';
+import { CYCLES, CYCLE_LABEL, joiningDues } from '../services/fees.js';
 import { deleteFile, getFile, putFile } from '../services/storage.js';
 import { sendText } from '../services/whatsapp.js';
 import { loadState } from '../services/state.js';
@@ -71,7 +72,8 @@ r.delete('/classes/:id', ...W, async (req, res) => {
 
 /* ---------- students & parents ---------- */
 r.post('/students', ...W, async (req, res) => {
-  const b = parse(z.object({ name: z.string().trim().min(2).max(80), cls: z.string().trim().min(1).max(30), parentName: z.string().trim().min(2).max(80), whatsapp: z.string(), consent: z.boolean().default(false), dob: date.optional().or(z.literal('')), relation: z.string().max(20).default('Parent'), leadId: uuid.optional() }), req.body);
+  const b = parse(z.object({ name: z.string().trim().min(2).max(80), cls: z.string().trim().min(1).max(40), parentName: z.string().trim().max(80).default(''), whatsapp: z.string(), consent: z.boolean().default(false), dob: date.optional().or(z.literal('')), relation: z.string().max(20).default('Parent'), self: z.boolean().default(false), leadId: uuid.optional() }), req.body);
+  if (b.self) { b.parentName = b.name; b.relation = 'Self'; } else if (b.parentName.length < 2) throw bad('Enter the parent / guardian name, or tick "adult learner"');
   const cid = req.user.centre_id; const w = normPhone(b.whatsapp); if (!w) throw bad('Enter a valid 10-digit WhatsApp number');
   const count = (await one(`SELECT count(*)::int n FROM students WHERE centre_id=$1 AND status='active'`, [cid])).n;
   const lim = req.sub.limits.students;
@@ -84,23 +86,22 @@ r.post('/students', ...W, async (req, res) => {
     if (!p) p = (await db.query('INSERT INTO parents(centre_id,name,whatsapp_no) VALUES ($1,$2,$3) RETURNING *', [cid, b.parentName, w])).rows[0];
     await db.query('INSERT INTO student_parents(student_id,parent_id,relation) VALUES ($1,$2,$3)', [s.id, p.id, b.relation]);
     if (b.consent && !(await db.query('SELECT 1 FROM consents WHERE parent_id=$1 AND revoked_at IS NULL', [p.id])).rows.length) await db.query('INSERT INTO consents(centre_id,parent_id) VALUES ($1,$2)', [cid, p.id]);
-    // First fee due for the current month if a fee plan exists.
+    // First fee dues from the class/course fee plan (monthly, quarterly, one-time or instalments).
     const fp = (await db.query('SELECT * FROM fee_plans WHERE centre_id=$1 AND cls=$2', [cid, b.cls])).rows[0];
-    if (fp) { const t = todayISO(); const d = toDate(t); const due = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-10`;
-      await db.query('INSERT INTO fee_dues(centre_id,student_id,plan_id,period,due_date,amount) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [cid, s.id, fp.id, periodOf(t), due < t ? t : due, fp.amount]); }
+    if (fp) for (const d of joiningDues(fp)) await db.query('INSERT INTO fee_dues(centre_id,student_id,plan_id,period,due_date,amount,note) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING', [cid, s.id, fp.id, d.period, d.due_date, d.amount, d.note]);
     if (b.leadId) await db.query(`UPDATE leads SET stage='Joined', next_followup=NULL WHERE id=$1 AND centre_id=$2`, [b.leadId, cid]);
-    await log(db, req, `Added student ${b.name} (${b.cls}), parent ${b.parentName}`, 'students');
+    await log(db, req, `Added student ${b.name} (${b.cls})${b.self ? ', adult learner' : ', parent ' + b.parentName}`, 'students');
     return s;
   });
   res.status(201).json({ id: out.id, warn: count + 1 > lim ? `You are over your plan's ${lim}-student limit.` : undefined });
 });
 
 r.patch('/students/:id', ...W, async (req, res) => {
-  const b = parse(z.object({ name: z.string().trim().min(2).max(80).optional(), cls: z.string().trim().min(1).max(30).optional(), dob: date.optional().or(z.literal('')), status: z.enum(['active', 'left']).optional() }), req.body);
+  const b = parse(z.object({ name: z.string().trim().min(2).max(80).optional(), cls: z.string().trim().min(1).max(30).optional(), dob: date.optional().or(z.literal('')), status: z.enum(['active', 'left', 'completed']).optional() }), req.body);
   const s = await own('students', req.params.id, req.user.centre_id);
   if (b.cls) await needClass(s.centre_id, b.cls);
-  await q('UPDATE students SET name=COALESCE($2,name), cls=COALESCE($3,cls), dob=CASE WHEN $4::text IS NULL THEN dob WHEN $4=\'\' THEN NULL ELSE $4::date END, status=COALESCE($5,status) WHERE id=$1', [s.id, b.name || null, b.cls || null, b.dob ?? null, b.status || null]);
-  await log({ query: q }, req, `Updated student ${b.name || s.name}`, 'students');
+  await q('UPDATE students SET name=COALESCE($2,name), cls=COALESCE($3,cls), dob=CASE WHEN $4::text IS NULL THEN dob WHEN $4=\'\' THEN NULL ELSE $4::date END, status=COALESCE($5,status), completed_on=CASE WHEN $5=\'completed\' THEN COALESCE(completed_on,CURRENT_DATE) WHEN $5 IS NULL THEN completed_on ELSE NULL END WHERE id=$1', [s.id, b.name || null, b.cls || null, b.dob ?? null, b.status || null]);
+  await log({ query: q }, req, b.status === 'completed' ? `${s.name} completed ${s.cls}` : `Updated student ${b.name || s.name}`, 'students');
   res.json({ ok: true });
 });
 
@@ -153,7 +154,7 @@ r.delete('/teachers/:id', ...W, async (req, res) => {
 });
 
 /* ---------- batches ---------- */
-const batchBody = z.object({ cls: z.string().trim().min(1).max(30), subject: z.string().trim().min(2).max(40), teacher_id: uuid.nullable().optional(), days: z.array(z.number().int().min(0).max(6)).min(1), time: z.string().trim().min(3).max(40) });
+const batchBody = z.object({ cls: z.string().trim().min(1).max(40), subject: z.string().trim().min(1).max(40), teacher_id: uuid.nullable().optional(), days: z.array(z.number().int().min(0).max(6)).min(1), time: z.string().trim().min(3).max(40) });
 async function checkTeacher(cid, tid) { if (tid && !(await one(`SELECT 1 FROM users WHERE id=$1 AND centre_id=$2 AND role='teacher' AND active`, [tid, cid]))) throw bad('Pick a teacher from your centre'); }
 r.post('/batches', ...W, async (req, res) => {
   const b = parse(batchBody, req.body); const cid = req.user.centre_id; await checkTeacher(cid, b.teacher_id); await needClass(cid, b.cls);
@@ -164,7 +165,7 @@ r.post('/batches', ...W, async (req, res) => {
     await log(db, req, `Added batch ${b.cls} · ${subject}`, 'batches'); await syncAutoDocs(db, cid); return x.id;
   });
   const hasPlan = await one('SELECT 1 FROM fee_plans WHERE centre_id=$1 AND cls=$2', [cid, b.cls]);
-  res.status(201).json({ id, hint: hasPlan ? undefined : 'Set this class\'s monthly fee in Settings' });
+  res.status(201).json({ id, hint: hasPlan ? undefined : 'set its fee in Settings' });
 });
 r.patch('/batches/:id', ...W, async (req, res) => {
   const b = parse(batchBody.partial(), req.body); const x = await own('batches', req.params.id, req.user.centre_id);
@@ -187,11 +188,12 @@ r.delete('/batches/:id', ...W, async (req, res) => {
 
 /* ---------- fees ---------- */
 r.put('/fee-plans', ...W, async (req, res) => {
-  const b = parse(z.object({ cls: z.string().trim().min(1).max(30), amount: z.number().int().positive().max(1000000) }), req.body);
+  const b = parse(z.object({ cls: z.string().trim().min(1).max(40), amount: z.number().int().positive().max(1000000), cycle: z.enum(CYCLES).optional(), installments: z.number().int().min(1).max(24).optional() }), req.body);
   const cid = req.user.centre_id; await needClass(cid, b.cls);
   await tx(async db => {
-    await db.query(`INSERT INTO fee_plans(centre_id,cls,name,amount) VALUES ($1,$2,$3,$4) ON CONFLICT (centre_id,cls) DO UPDATE SET amount=EXCLUDED.amount`, [cid, b.cls, b.cls + ' · monthly', b.amount]);
-    await log(db, req, `Fee plan ${b.cls} set to ${inr(b.amount)}/month`, 'fees'); await syncAutoDocs(db, cid);
+    const r2 = (await db.query(`INSERT INTO fee_plans(centre_id,cls,name,amount,cycle,installments) VALUES ($1,$2,$3,$4,COALESCE($5,'monthly'),COALESCE($6,1))
+      ON CONFLICT (centre_id,cls) DO UPDATE SET amount=EXCLUDED.amount, cycle=COALESCE($5,fee_plans.cycle), installments=COALESCE($6,fee_plans.installments) RETURNING cycle, installments`, [cid, b.cls, b.cls + ' · fee', b.amount, b.cycle || null, b.installments || null])).rows[0];
+    await log(db, req, `Fee plan ${b.cls}: ${inr(b.amount)} ${CYCLE_LABEL[r2.cycle]}${r2.cycle === 'installments' ? ` (${r2.installments} parts)` : ''}`, 'fees'); await syncAutoDocs(db, cid);
   });
   res.json({ ok: true });
 });
@@ -203,7 +205,10 @@ r.post('/fees/generate', ...W, async (req, res) => {
   const out = await tx(async db => {
     const r1 = await db.query(`INSERT INTO fee_dues(centre_id,student_id,plan_id,period,due_date,amount)
       SELECT s.centre_id, s.id, f.id, $2, $3, f.amount FROM students s JOIN fee_plans f ON f.centre_id=s.centre_id AND f.cls=s.cls
-       WHERE s.centre_id=$1 AND s.status='active' ON CONFLICT (student_id, period) DO NOTHING`, [cid, period, due]);
+       WHERE s.centre_id=$1 AND s.status='active' AND (f.cycle='monthly' OR (f.cycle='quarterly'
+         AND ((EXTRACT(YEAR FROM $3::date)*12+EXTRACT(MONTH FROM $3::date)) - (EXTRACT(YEAR FROM s.joined)*12+EXTRACT(MONTH FROM s.joined)))::int % 3 = 0))
+       ON CONFLICT (student_id, period) DO NOTHING`, [cid, period, due]);
+    await db.query(`UPDATE fee_dues SET note='Quarterly fee' WHERE centre_id=$1 AND period=$2 AND note='' AND plan_id IN (SELECT id FROM fee_plans WHERE cycle='quarterly')`, [cid, period]);
     const miss = (await db.query(`SELECT DISTINCT s.cls FROM students s LEFT JOIN fee_plans f ON f.centre_id=s.centre_id AND f.cls=s.cls WHERE s.centre_id=$1 AND s.status='active' AND f.id IS NULL`, [cid])).rows.map(x => x.cls);
     await log(db, req, `Generated ${period} fees for ${r1.rowCount} students`, 'fees');
     return { created: r1.rowCount, missingPlans: miss };
@@ -305,9 +310,9 @@ r.post('/messages/:id/reply', ...W, async (req, res) => {
 
 /* ---------- centre settings ---------- */
 r.patch('/centre', ...W, async (req, res) => {
-  const b = parse(z.object({ name: z.string().trim().min(2).max(80).optional(), city: z.string().trim().max(60).optional(), address: z.string().trim().max(200).optional(), phone: z.string().trim().max(20).optional(), receipt_prefix: z.string().trim().regex(/^[A-Z0-9]{1,6}$/, '1–6 capital letters or digits').optional() }), req.body);
+  const b = parse(z.object({ name: z.string().trim().min(2).max(80).optional(), city: z.string().trim().max(60).optional(), address: z.string().trim().max(200).optional(), phone: z.string().trim().max(20).optional(), receipt_prefix: z.string().trim().regex(/^[A-Z0-9]{1,6}$/, '1–6 capital letters or digits').optional(), kind: z.enum(['tuition', 'coaching', 'computer', 'language', 'arts', 'other']).optional() }), req.body);
   await tx(async db => {
-    await db.query('UPDATE centres SET name=COALESCE($2,name), city=COALESCE($3,city), address=COALESCE($4,address), phone=COALESCE($5,phone), receipt_prefix=COALESCE($6,receipt_prefix) WHERE id=$1', [req.user.centre_id, b.name, b.city, b.address, b.phone, b.receipt_prefix]);
+    await db.query('UPDATE centres SET name=COALESCE($2,name), city=COALESCE($3,city), address=COALESCE($4,address), phone=COALESCE($5,phone), receipt_prefix=COALESCE($6,receipt_prefix), kind=COALESCE($7,kind) WHERE id=$1', [req.user.centre_id, b.name, b.city, b.address, b.phone, b.receipt_prefix, b.kind]);
     await log(db, req, 'Updated centre details', 'centre'); await syncAutoDocs(db, req.user.centre_id);
   });
   res.json({ ok: true });

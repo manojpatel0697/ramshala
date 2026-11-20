@@ -12,7 +12,7 @@ import { sendText } from './whatsapp.js';
 
 export async function brainFor(centre, question) {
   const [S, hits] = await Promise.all([loadState(centre, null), question ? vectorHits(centre.id, question) : []]);
-  return { S, brain: createBrain(S, { today: todayISO(), centreName: centre.name, centrePhone: centre.phone, centreAddress: [centre.address, centre.city].filter(Boolean).join(', '), vectorHits: hits }) };
+  return { S, brain: createBrain(S, { today: todayISO(), kind: centre.kind, centreName: centre.name, centrePhone: centre.phone, centreAddress: [centre.address, centre.city].filter(Boolean).join(', '), vectorHits: hits }) };
 }
 
 /**

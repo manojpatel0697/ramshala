@@ -26,6 +26,8 @@ export const pool = new pg.Pool({
   ssl: sslOptions(),
   idleTimeoutMillis: 30000,
 });
+// Dates like CURRENT_DATE follow Indian time, not the server's UTC clock.
+pool.on('connect', c => { c.query(`SET TIME ZONE '${config.timezone.replace(/'/g, '')}'`).catch(() => {}); });
 
 export const q = (text, params) => pool.query(text, params);
 export const one = async (text, params) => (await pool.query(text, params)).rows[0] || null;

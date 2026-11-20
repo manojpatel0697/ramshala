@@ -36,7 +36,7 @@ export async function loadState(centre, user) {
   const pb = owner ? [cid] : [cid, myBatchIds];
 
   const [students, exams, attendance, notices] = await Promise.all([
-    many(`SELECT id, centre_id, cls, roll_no, name, dob, status, joined FROM students WHERE centre_id=$1${clsFilter} ORDER BY cls, roll_no, name`, p2),
+    many(`SELECT id, centre_id, cls, roll_no, name, dob, status, joined, completed_on FROM students WHERE centre_id=$1${clsFilter} ORDER BY cls, roll_no, name`, p2),
     many(`SELECT id, batch_id, name, subject, max_marks, date FROM exams WHERE centre_id=$1${bFilter} ORDER BY date`, pb),
     many(`SELECT id, student_id, batch_id, date, status, source, marked_by FROM attendance WHERE centre_id=$1 AND date >= $${owner ? 2 : 3}${bFilter} ORDER BY date`, owner ? [cid, attSince] : [cid, myBatchIds, attSince]),
     many('SELECT id, title, text, target, date, created_by AS by FROM notices WHERE centre_id=$1 ORDER BY date DESC', [cid]),
@@ -49,7 +49,7 @@ export async function loadState(centre, user) {
   const sub = subscription(centre, today);
   const S = {
     live: true, demo: false, seq: 0,
-    centres: [{ id: cid, name: centre.name, city: centre.city, address: centre.address, phone: centre.phone, plan: centre.plan, has_logo: !!centre.logo_key, wa_connected: !!centre.wa_phone_number_id, receipt_prefix: centre.receipt_prefix }],
+    centres: [{ id: cid, kind: centre.kind, name: centre.name, city: centre.city, address: centre.address, phone: centre.phone, plan: centre.plan, has_logo: !!centre.logo_key, wa_connected: !!centre.wa_phone_number_id, receipt_prefix: centre.receipt_prefix }],
     sub: { plan: sub.status === 'trial' ? 'growth' : sub.plan, chosen: sub.plan, status: sub.status, started: sub.started, daysLeft: sub.daysLeft, paidUntil: sub.paidUntil, readOnly: sub.readOnly, features: sub.limits.features },
     users: users.map(u => ({ ...u, phone: owner ? fmtPhone(u.phone) : '' })),
     classes, batches, students, exams, marks, attendance, notices,
@@ -62,8 +62,8 @@ export async function loadState(centre, user) {
     many('SELECT id, name, whatsapp_no, language FROM parents WHERE centre_id=$1', [cid]),
     many('SELECT sp.student_id, sp.parent_id, sp.relation FROM student_parents sp JOIN students s ON s.id=sp.student_id WHERE s.centre_id=$1', [cid]),
     many('SELECT id, parent_id, granted_at, revoked_at, channel FROM consents WHERE centre_id=$1', [cid]),
-    many('SELECT id, name, cls, amount, cycle FROM fee_plans WHERE centre_id=$1 ORDER BY cls', [cid]),
-    many('SELECT id, student_id, plan_id, period, due_date, amount FROM fee_dues WHERE centre_id=$1 ORDER BY due_date', [cid]),
+    many('SELECT id, name, cls, amount, cycle, installments FROM fee_plans WHERE centre_id=$1 ORDER BY cls', [cid]),
+    many('SELECT id, student_id, plan_id, period, due_date, amount, note FROM fee_dues WHERE centre_id=$1 ORDER BY due_date', [cid]),
     many('SELECT id, due_id, amount, method, txn_ref, paid_at, receipt_no, received_by FROM payments WHERE centre_id=$1 ORDER BY created_at', [cid]),
     many('SELECT id, name, whatsapp_no, course, stage, next_followup FROM leads WHERE centre_id=$1 ORDER BY created_at DESC', [cid]),
     many('SELECT id, title, text, uploaded_by, created_at FROM knowledge_docs WHERE centre_id=$1 ORDER BY created_at', [cid]),

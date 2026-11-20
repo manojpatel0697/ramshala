@@ -15,4 +15,8 @@ if (/\{\{[A-Z0-9]+\}\}/.test(html)) throw new Error('Unreplaced placeholder left
 mkdirSync(join(root, 'public'), { recursive: true });
 writeFileSync(join(root, 'public/index.html'), html);
 if (existsSync(join(root, 'src/img'))) cpSync(join(root, 'src/img'), join(root, 'public/img'), { recursive: true });
+// Self-host the PDF and chart libraries (no dependency on an outside CDN).
+const vendor = { 'jspdf.umd.min.js': 'jspdf/dist/jspdf.umd.min.js', 'jspdf.plugin.autotable.min.js': 'jspdf-autotable/dist/jspdf.plugin.autotable.min.js', 'apexcharts.min.js': 'apexcharts/dist/apexcharts.min.js' };
+mkdirSync(join(root, 'public/vendor'), { recursive: true });
+for (const [out, src] of Object.entries(vendor)) { const f = join(root, 'node_modules', src); if (existsSync(f)) cpSync(f, join(root, 'public/vendor', out)); else if (!existsSync(join(root, 'public/vendor', out))) throw new Error('Run npm install first (missing ' + src + ')'); }
 console.log(`public/index.html written (${(html.length / 1024).toFixed(0)} KB)`);
