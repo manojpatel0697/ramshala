@@ -103,12 +103,21 @@ test('new centre setup: batch, teacher temp password, student, fee generation, p
   const o = client(); await o.post('/auth/login', { phone: '9000011111', password: 'brightminds1' });
   const t = (await o.post('/teachers', { name: 'Deepa', phone: '9000022222' })).body; assert.ok(t.tempPassword);
   const tid = (await o.get('/state')).body.users.find(u => u.role === 'teacher').id;
+  assert.equal((await o.post('/batches', { cls: '10th A', subject: 'maths', teacher_id: tid, days: [1, 3, 5], time: '5:00 – 6:00 PM' })).status, 400, 'class must exist first');
+  assert.deepEqual((await o.post('/classes', { name: '10th', sections: ['A', 'B'], board: 'CBSE' })).body.labels, ['10th A', '10th B']);
+  assert.equal((await o.post('/classes', { name: 'NEET Crash Course' })).status, 201);
+  assert.equal((await o.post('/classes', { name: '10th', sections: ['B'] })).status, 400, 'duplicate section');
   assert.equal((await o.post('/batches', { cls: '10th A', subject: 'maths', teacher_id: tid, days: [1, 3, 5], time: '5:00 – 6:00 PM' })).status, 201);
-  assert.equal((await o.post('/students', { name: 'Ravi', cls: '9th', parentName: 'P', whatsapp: '9000033333' })).status, 400, 'class without batch');
+  assert.equal((await o.post('/students', { name: 'Ravi', cls: '9th', parentName: 'P', whatsapp: '9000033333' })).status, 400, 'unknown class');
+  assert.equal((await o.post('/students', { name: 'Nisha', cls: 'NEET Crash Course', parentName: 'Mrs. N', whatsapp: '9000066666' })).status, 201, 'class without a batch is fine');
+  const neet = (await o.get('/state')).body.classes.find(c => c.label === 'NEET Crash Course');
+  assert.equal((await o.del('/classes/' + neet.id)).status, 400, 'class in use');
+  assert.equal((await o.patch('/classes/' + neet.id, { name: 'NEET 2027' })).body.label, 'NEET 2027');
+  assert.ok((await o.get('/state')).body.students.some(x => x.name === 'Nisha' && x.cls === 'NEET 2027'), 'rename follows students');
   assert.equal((await o.put('/fee-plans', { cls: '10th A', amount: 3000 })).status, 200);
   assert.equal((await o.post('/students', { name: 'Ravi Teja', cls: '10th A', parentName: 'Mr. Teja', whatsapp: '9000033333', consent: true })).status, 201);
   const s = (await o.get('/state')).body;
-  assert.equal(s.fee_dues.length, 1); assert.equal(s.fee_dues[0].amount, 3000);
+  assert.equal(s.fee_dues.filter(d => d.amount === 3000).length, 1);
   assert.ok(s.knowledge_docs.some(d => d.title === 'Batch timings'), 'auto knowledge updated');
   // teacher must change temp password
   const tc = client(); await tc.post('/auth/login', { phone: '9000022222', password: t.tempPassword });
@@ -122,7 +131,7 @@ test('new centre setup: batch, teacher temp password, student, fee generation, p
   assert.equal((await tc.post('/voice/parse', { text: '10th A maths Ravi 20' })).status, 402);
   assert.equal((await o.post('/ai/owner', { q: 'who has not paid' })).status, 402);
   // Starter parents get the numbered menu, not AI
-  const pid = s.parents[0].id;
+  const pid = s.parents.find(p => p.name === 'Mr. Teja').id;
   const m = (await o.post('/ai/parent-sim', { parent_id: pid, q: 'hi' })).body; assert.match(m.text, /Reply with a number/);
   const m2 = (await o.post('/ai/parent-sim', { parent_id: pid, q: '2' })).body; assert.match(m2.text, /fee for Ravi Teja/);
   // Starter: 2 teacher logins max
@@ -157,7 +166,7 @@ test('WhatsApp webhook: verify, signature check, parent answered, unknown number
   assert.equal(msgs.filter(m => m.direction === 'in').length, 2);
   assert.ok(msgs.some(m => m.direction === 'out' && /has class on Monday/.test(m.text)));
   const lead = (await q(`SELECT * FROM leads WHERE whatsapp_no='9988776655'`)).rows[0];
-  assert.equal(lead.stage, 'Demo booked'); assert.match(lead.course, /Class 10 · CBSE/);
+  assert.equal(lead.stage, 'Demo booked'); assert.match(lead.course, /^10th · CBSE$/, "uses the centre's own class name");
 });
 
 test('OCR: Textract table response becomes review rows matched to students', async () => {

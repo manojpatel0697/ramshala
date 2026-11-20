@@ -110,6 +110,7 @@ export function createBrain(S, o) {
     S.knowledge_chunks.forEach(c => toks(c.text).forEach(t => v.add(t)));
     S.students.forEach(s => toks(s.name).forEach(t => v.add(t)));
     S.batches.forEach(b => { toks(b.cls).forEach(t => v.add(t)); toks(b.subject).forEach(t => v.add(t)); });
+    (S.classes || []).forEach(c => toks(c.label + ' ' + c.board).forEach(t => v.add(t)));
     return (VOCAB = v);
   }
   function classify(q) {
@@ -152,14 +153,29 @@ export function createBrain(S, o) {
     const ql = ' ' + q.toLowerCase().replace(/[^a-z ]/g, ' ') + ' ';
     return pool.filter(s => { const f = s.name.toLowerCase().split(' ')[0]; return ql.includes(' ' + f + ' ') || ql.includes(' ' + f + 's '); });
   }
+  // ---- classes are whatever the owner created ("10th A", "Class 6 B", "PUC 1", "NEET 2027") ----
+  const normCls = x => ' ' + String(x).toLowerCase().replace(/(\d+)\s*(st|nd|rd|th)\b/g, '$1').replace(/\biii\b/g, '3').replace(/\bii\b/g, '2')
+    .replace(/\b(class|std|standard|grade|section|sec|div|division)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  const classLabels = () => [...new Set([...(S.classes || []).map(c => c.label), ...S.batches.map(b => b.cls)])];
+  /** Class labels mentioned in q. Most specific wins ("10th A" over "10th"); a bare class name returns all its sections. */
+  function classesIn(q) {
+    const nq = normCls(q);
+    const found = (label, nl) => {
+      if (nl.trim() === '' || !nq.includes(nl)) return false;
+      if (/^\d+$/.test(nl.trim())) { const n = nl.trim(); return new RegExp(`\\b(class|std|standard|grade)\\s*${n}\\b|\\b${n}\\s*(st|nd|rd|th)\\b`, 'i').test(q); }
+      return true;
+    };
+    let hits = classLabels().filter(l => found(l, normCls(l)));
+    if (hits.length > 1) { const max = Math.max(...hits.map(l => normCls(l).length)); hits = hits.filter(l => normCls(l).length === max); }
+    if (!hits.length && S.classes) { const names = [...new Set(S.classes.map(c => c.name))].filter(n => found(n, normCls(n))); hits = S.classes.filter(c => names.includes(c.name)).map(c => c.label); }
+    return hits;
+  }
   function batchIn(q) {
-    const ql = q.toLowerCase(); const cm = ql.match(/\b(\d{1,2})\s*(?:st|nd|rd|th)?\s*(?:std|class)?\s*([a-d])\b/) || null;
-    let cls = cm ? `${cm[1]}th ${cm[2].toUpperCase()}` : /puc\s*(2|ii\b|two)/.test(ql) ? 'PUC 2' : /puc\s*(1|i\b|one)/.test(ql) ? 'PUC 1' : null;
-    if (!cls) { const plain = ql.match(/\b(\d{1,2})\s*(?:st|nd|rd|th)\b/) || ql.match(/\bclass\s*(\d{1,2})\b/); if (plain) { const c = S.batches.find(b => new RegExp('^' + plain[1] + '(st|nd|rd|th)?\\b', 'i').test(b.cls)); if (c) cls = c.cls; } }
+    const ql = q.toLowerCase(); const cls = classesIn(q);
     const subs = [...new Set(S.batches.map(b => b.subject.toLowerCase()))];
     const sub = ['maths', 'math', 'mathematics', ...subs].find(w => new RegExp('\\b' + w.replace(/[^a-z ]/g, '') + '\\b').test(ql));
     const subj = sub ? (sub.startsWith('math') ? S.batches.find(b => /^math/i.test(b.subject))?.subject || 'Maths' : S.batches.find(b => b.subject.toLowerCase() === sub)?.subject || sub[0].toUpperCase() + sub.slice(1)) : null;
-    return S.batches.filter(b => (!cls || b.cls === cls) && (!subj || b.subject === subj) && (cls || subj));
+    return S.batches.filter(b => (!cls.length || cls.includes(b.cls)) && (!subj || b.subject === subj) && (cls.length || subj));
   }
   function studentMarksText(s, q) {
     const ser = seriesOf(s.id); const b = batchIn(q).filter(b => b.cls === s.cls); const f = b.length ? ser.filter(x => b.some(y => y.id === x.b.id)) : ser;
@@ -268,9 +284,10 @@ export function createBrain(S, o) {
     tr.push([`BERT check: ${c.related ? 'related' : 'not related'} (${c.conf})`, c.related ? 'gr' : 'rd']);
     if (lead.isNew) tr.push(['enquiry.created', 'or']);
     if (!c.related) return { text: `Hi! This is ${CN}. I can help with courses, batch timings, fees and admissions. Which class and board is your child in?`, trace: tr, lead: upd };
-    const m = ql.match(/\b(\d{1,2})(?:st|nd|rd|th)?\b|puc\s*(1|2|i{1,2})/); const brd = (ql.match(/cbse|icse|state|karnataka puc/) || [])[0];
-    if (m || brd) {
-      const base = m ? (m[1] ? 'Class ' + m[1] : 'PUC ' + (m[2].length > 1 || m[2] === '2' ? '2' : '1')) : (lead.course === 'Not shared yet' ? '' : lead.course.split(' · ')[0]);
+    const own = classesIn(q); const ownName = own.length ? ((S.classes || []).find(c => c.label === own[0])?.name || own[0]) : null;
+    const m = ownName ? null : ql.match(/\b(?:class|std|grade)\s*(\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th)\b/); const brd = (ql.match(/cbse|icse|igcse|state board|state|ib\b|karnataka puc/) || [])[0];
+    if (ownName || m || brd) {
+      const base = ownName || (m ? 'Class ' + (m[1] || m[2]) : (lead.course === 'Not shared yet' ? '' : lead.course.split(' · ')[0]));
       upd.course = [base, brd ? brd.toUpperCase() : ''].filter(Boolean).join(' · ') || lead.course; tr.push(['Lead updated: course', 'or']);
     }
     const loc = [o.centreAddress, 'open Mon–Sat'].filter(Boolean).join(' · ');
@@ -323,7 +340,7 @@ export function createBrain(S, o) {
     return out;
   }
 
-  return { classify, retrieve, askOwner, askParent, askNew, menuParent, parseVoice, studentsOf, batch, examAvg, bLabel, kbFacts: { listJoin, DAYN } };
+  return { classify, classesIn, retrieve, askOwner, askParent, askNew, menuParent, parseVoice, studentsOf, batch, examAvg, bLabel, kbFacts: { listJoin, DAYN } };
 }
 
 /** Default knowledge documents for a new centre (built from its own batches and fee plans). */

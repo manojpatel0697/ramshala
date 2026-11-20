@@ -22,6 +22,53 @@ const inr = n => '₹' + Number(n).toLocaleString('en-IN');
 const log = (db, req, text, entity) => audit(db, req.user.centre_id, req.user.id, text, entity);
 const own = async (table, id, cid) => { const row = await one(`SELECT * FROM ${table} WHERE id=$1 AND centre_id=$2`, [id, cid]); if (!row) throw notFound(); return row; };
 
+/* ---------- classes & sections (owner decides) ---------- */
+const labelOf = (name, section) => [name.trim(), section.trim()].filter(Boolean).join(' ');
+async function needClass(cid, label) { if (!(await one('SELECT 1 FROM classes WHERE centre_id=$1 AND label=$2', [cid, label]))) throw bad(`"${label}" is not one of your classes. Add it in Teachers & Timetable → Classes & sections.`); }
+const nameRule = z.string().trim().min(1).max(40);
+const sectionRule = z.string().trim().max(20);
+
+r.post('/classes', ...W, async (req, res) => {
+  const b = parse(z.object({ name: nameRule, sections: z.array(sectionRule).max(26).default([]), board: z.string().trim().max(40).default('') }), req.body);
+  const cid = req.user.centre_id; const secs = [...new Set(b.sections.map(x => x.trim()).filter(Boolean))];
+  const labels = (secs.length ? secs : ['']).map(sec => ({ sec, label: labelOf(b.name, sec) }));
+  const clash = await many('SELECT label FROM classes WHERE centre_id=$1 AND label = ANY($2)', [cid, labels.map(l => l.label)]);
+  if (clash.length) throw bad(`Already added: ${clash.map(c => c.label).join(', ')}`);
+  const n = (await one('SELECT COALESCE(max(sort_order),0)::int n FROM classes WHERE centre_id=$1', [cid])).n;
+  await tx(async db => {
+    for (const [i, l] of labels.entries()) await db.query('INSERT INTO classes(centre_id,name,section,board,label,sort_order) VALUES ($1,$2,$3,$4,$5,$6)', [cid, b.name, l.sec, b.board, l.label, n + i + 1]);
+    await log(db, req, `Added class ${labels.map(l => l.label).join(', ')}`, 'classes');
+  });
+  res.status(201).json({ labels: labels.map(l => l.label) });
+});
+
+// Rename a class/section: every batch, student, fee plan and notice using it follows.
+r.patch('/classes/:id', ...W, async (req, res) => {
+  const b = parse(z.object({ name: nameRule.optional(), section: sectionRule.optional(), board: z.string().trim().max(40).optional(), sort_order: z.number().int().optional() }), req.body);
+  const c = await own('classes', req.params.id, req.user.centre_id);
+  const name = b.name ?? c.name, section = b.section ?? c.section, label = labelOf(name, section);
+  if (label !== c.label && await one('SELECT 1 FROM classes WHERE centre_id=$1 AND label=$2', [c.centre_id, label])) throw bad(`"${label}" already exists`);
+  await tx(async db => {
+    await db.query('UPDATE classes SET name=$2, section=$3, board=COALESCE($4,board), label=$5, sort_order=COALESCE($6,sort_order) WHERE id=$1', [c.id, name, section, b.board ?? null, label, b.sort_order ?? null]);
+    if (label !== c.label) {
+      for (const t of ['batches', 'students', 'fee_plans']) await db.query(`UPDATE ${t} SET cls=$3 WHERE centre_id=$1 AND cls=$2`, [c.centre_id, c.label, label]);
+      await db.query(`UPDATE fee_plans SET name=$2 || ' · monthly' WHERE centre_id=$1 AND cls=$2`, [c.centre_id, label]);
+      await db.query('UPDATE notices SET target=$3 WHERE centre_id=$1 AND target=$2', [c.centre_id, c.label, label]);
+      await log(db, req, `Renamed class ${c.label} → ${label}`, 'classes');
+      await syncAutoDocs(db, c.centre_id);
+    }
+  });
+  res.json({ ok: true, label });
+});
+
+r.delete('/classes/:id', ...W, async (req, res) => {
+  const c = await own('classes', req.params.id, req.user.centre_id);
+  const used = await one(`SELECT (SELECT count(*)::int FROM students WHERE centre_id=$1 AND cls=$2 AND status='active') st, (SELECT count(*)::int FROM batches WHERE centre_id=$1 AND cls=$2) bt`, [c.centre_id, c.label]);
+  if (used.st || used.bt) throw bad(`${c.label} still has ${used.st} students and ${used.bt} batches. Move or remove them first.`);
+  await tx(async db => { await db.query('DELETE FROM classes WHERE id=$1', [c.id]); await db.query('DELETE FROM fee_plans WHERE centre_id=$1 AND cls=$2', [c.centre_id, c.label]); await log(db, req, `Removed class ${c.label}`, 'classes'); await syncAutoDocs(db, c.centre_id); });
+  res.json({ ok: true });
+});
+
 /* ---------- students & parents ---------- */
 r.post('/students', ...W, async (req, res) => {
   const b = parse(z.object({ name: z.string().trim().min(2).max(80), cls: z.string().trim().min(1).max(30), parentName: z.string().trim().min(2).max(80), whatsapp: z.string(), consent: z.boolean().default(false), dob: date.optional().or(z.literal('')), relation: z.string().max(20).default('Parent'), leadId: uuid.optional() }), req.body);
@@ -29,7 +76,7 @@ r.post('/students', ...W, async (req, res) => {
   const count = (await one(`SELECT count(*)::int n FROM students WHERE centre_id=$1 AND status='active'`, [cid])).n;
   const lim = req.sub.limits.students;
   if (count >= Math.floor(lim * STUDENT_GRACE)) throw new HttpError(402, `Your ${req.sub.limits.name} plan allows ${lim} students. Move up a plan or add 50 students for ₹99/month — message Theramify on WhatsApp.`);
-  if (!(await one('SELECT 1 FROM batches WHERE centre_id=$1 AND cls=$2', [cid, b.cls]))) throw bad('Add a batch for this class first');
+  await needClass(cid, b.cls);
   const out = await tx(async db => {
     const roll = (await db.query('SELECT COALESCE(max(roll_no),0)+1 AS n FROM students WHERE centre_id=$1 AND cls=$2', [cid, b.cls])).rows[0].n;
     const s = (await db.query('INSERT INTO students(centre_id,cls,roll_no,name,dob) VALUES ($1,$2,$3,$4,$5) RETURNING *', [cid, b.cls, roll, b.name, b.dob || null])).rows[0];
@@ -51,6 +98,7 @@ r.post('/students', ...W, async (req, res) => {
 r.patch('/students/:id', ...W, async (req, res) => {
   const b = parse(z.object({ name: z.string().trim().min(2).max(80).optional(), cls: z.string().trim().min(1).max(30).optional(), dob: date.optional().or(z.literal('')), status: z.enum(['active', 'left']).optional() }), req.body);
   const s = await own('students', req.params.id, req.user.centre_id);
+  if (b.cls) await needClass(s.centre_id, b.cls);
   await q('UPDATE students SET name=COALESCE($2,name), cls=COALESCE($3,cls), dob=CASE WHEN $4::text IS NULL THEN dob WHEN $4=\'\' THEN NULL ELSE $4::date END, status=COALESCE($5,status) WHERE id=$1', [s.id, b.name || null, b.cls || null, b.dob ?? null, b.status || null]);
   await log({ query: q }, req, `Updated student ${b.name || s.name}`, 'students');
   res.json({ ok: true });
@@ -108,7 +156,7 @@ r.delete('/teachers/:id', ...W, async (req, res) => {
 const batchBody = z.object({ cls: z.string().trim().min(1).max(30), subject: z.string().trim().min(2).max(40), teacher_id: uuid.nullable().optional(), days: z.array(z.number().int().min(0).max(6)).min(1), time: z.string().trim().min(3).max(40) });
 async function checkTeacher(cid, tid) { if (tid && !(await one(`SELECT 1 FROM users WHERE id=$1 AND centre_id=$2 AND role='teacher' AND active`, [tid, cid]))) throw bad('Pick a teacher from your centre'); }
 r.post('/batches', ...W, async (req, res) => {
-  const b = parse(batchBody, req.body); const cid = req.user.centre_id; await checkTeacher(cid, b.teacher_id);
+  const b = parse(batchBody, req.body); const cid = req.user.centre_id; await checkTeacher(cid, b.teacher_id); await needClass(cid, b.cls);
   const subject = b.subject[0].toUpperCase() + b.subject.slice(1);
   if (await one('SELECT 1 FROM batches WHERE centre_id=$1 AND cls=$2 AND lower(subject)=lower($3)', [cid, b.cls, subject])) throw bad('That batch already exists');
   const id = await tx(async db => {
@@ -121,6 +169,7 @@ r.post('/batches', ...W, async (req, res) => {
 r.patch('/batches/:id', ...W, async (req, res) => {
   const b = parse(batchBody.partial(), req.body); const x = await own('batches', req.params.id, req.user.centre_id);
   if ('teacher_id' in b) await checkTeacher(x.centre_id, b.teacher_id);
+  if (b.cls) await needClass(x.centre_id, b.cls);
   await tx(async db => {
     await db.query('UPDATE batches SET cls=COALESCE($2,cls), subject=COALESCE($3,subject), teacher_id=CASE WHEN $7 THEN $4::uuid ELSE teacher_id END, days=COALESCE($5,days), time_text=COALESCE($6,time_text) WHERE id=$1',
       [x.id, b.cls || null, b.subject || null, b.teacher_id || null, b.days || null, b.time || null, 'teacher_id' in b]);
@@ -139,7 +188,7 @@ r.delete('/batches/:id', ...W, async (req, res) => {
 /* ---------- fees ---------- */
 r.put('/fee-plans', ...W, async (req, res) => {
   const b = parse(z.object({ cls: z.string().trim().min(1).max(30), amount: z.number().int().positive().max(1000000) }), req.body);
-  const cid = req.user.centre_id;
+  const cid = req.user.centre_id; await needClass(cid, b.cls);
   await tx(async db => {
     await db.query(`INSERT INTO fee_plans(centre_id,cls,name,amount) VALUES ($1,$2,$3,$4) ON CONFLICT (centre_id,cls) DO UPDATE SET amount=EXCLUDED.amount`, [cid, b.cls, b.cls + ' · monthly', b.amount]);
     await log(db, req, `Fee plan ${b.cls} set to ${inr(b.amount)}/month`, 'fees'); await syncAutoDocs(db, cid);

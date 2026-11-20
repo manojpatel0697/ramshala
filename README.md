@@ -12,6 +12,7 @@ A product of **Theramify Technologies**, Bengaluru · [theramify.in](https://the
 ## What's in the real app (`/app`)
 
 - **Sign-up:** a centre owner creates the centre with their mobile number → 7-day free trial with every Growth feature.
+- **Classes are the owner's own:** any class or course name ("Class 6", "8th Std", "PUC 1", "NEET 2027", "Spoken English") with optional sections (A, B, C…) and board. Renaming a class moves its batches, students, fee plan and notices with it. Voice marks and the AI recognise the centre's own class names.
 - **Owner:** dashboard, students, marks & exams, attendance, fees & numbered receipts (PDF), enquiries, notices, WhatsApp chats, teachers & timetable, settings, Owner AI, knowledge, audit log, full data export.
 - **Teachers:** own login (owner creates it, teacher sets their own password at first login). Speak or type marks and absentees, photo of the marks sheet → data (Amazon Textract), tap attendance. Nothing is saved until the teacher confirms. Teachers only see their own classes — no fees, no parent numbers.
 - **Parents:** WhatsApp only. Ramshala answers marks, attendance, fees, timings, tests and notices about **their own child**; asking about another child is refused; unsure questions go to the owner. Unknown numbers become admission enquiries.

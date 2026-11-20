@@ -20,10 +20,12 @@ export async function loadState(centre, user) {
   const today = todayISO();
   const attSince = addDaysISO(today, -ATT_DAYS);
 
-  const [users, batchesRaw] = await Promise.all([
+  const [users, batchesRaw, classes] = await Promise.all([
     many('SELECT id, centre_id, name, phone, role, must_change_password FROM users WHERE centre_id=$1 AND active ORDER BY role DESC, created_at', [cid]),
     many('SELECT * FROM batches WHERE centre_id=$1 ORDER BY cls, subject', [cid]),
+    many('SELECT id, name, section, board, label, sort_order FROM classes WHERE centre_id=$1', [cid]),
   ]);
+  classes.sort((a, b) => a.sort_order - b.sort_order || a.label.localeCompare(b.label, 'en', { numeric: true }));
   const batches = batchesRaw.map(mapBatch);
   const myClasses = owner ? null : [...new Set(batches.filter(b => b.teacher_id === user.id).map(b => b.cls))];
   const myBatchIds = owner ? null : batches.filter(b => myClasses.includes(b.cls)).map(b => b.id);
@@ -50,7 +52,7 @@ export async function loadState(centre, user) {
     centres: [{ id: cid, name: centre.name, city: centre.city, address: centre.address, phone: centre.phone, plan: centre.plan, has_logo: !!centre.logo_key, wa_connected: !!centre.wa_phone_number_id, receipt_prefix: centre.receipt_prefix }],
     sub: { plan: sub.status === 'trial' ? 'growth' : sub.plan, chosen: sub.plan, status: sub.status, started: sub.started, daysLeft: sub.daysLeft, paidUntil: sub.paidUntil, readOnly: sub.readOnly, features: sub.limits.features },
     users: users.map(u => ({ ...u, phone: owner ? fmtPhone(u.phone) : '' })),
-    batches, students, exams, marks, attendance, notices,
+    classes, batches, students, exams, marks, attendance, notices,
     parents: [], student_parents: [], consents: [], fee_plans: [], fee_dues: [], payments: [], leads: [], messages: [],
     knowledge_docs: [], knowledge_chunks: [], uploads: [], audit_log: [],
   };

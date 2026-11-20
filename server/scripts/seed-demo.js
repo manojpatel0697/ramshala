@@ -25,6 +25,8 @@ export async function seedDemo({ reset = false } = {}) {
     const U = async (name, phone, role) => (await db.query('INSERT INTO users(centre_id,name,phone,role,password_hash) VALUES ($1,$2,$3,$4,$5) RETURNING id', [cid, name, phone, role, role === 'owner' ? ownerPw : teacherPw])).rows[0].id;
     const owner = await U('Lakshmi', '9876543210', 'owner');
     const ravi = await U('Ravi Kumar', '9845010001', 'teacher'), meena = await U('Meena S', '9845010002', 'teacher'), anitha = await U('Anitha R', '9845010003', 'teacher'), prakash = await U('Prakash H', '9845010004', 'teacher');
+    for (const [i, [name, section, board]] of [['8th', 'A', 'State'], ['9th', 'B', 'State'], ['10th', 'A', 'State'], ['PUC 1', '', 'Karnataka PUC'], ['PUC 2', '', 'Karnataka PUC']].entries())
+      await db.query('INSERT INTO classes(centre_id,name,section,board,label,sort_order) VALUES ($1,$2,$3,$4,$5,$6)', [cid, name, section, board, [name, section].filter(Boolean).join(' '), i + 1]);
     const B = [['10th A', 'Maths', ravi, [1, 3, 5], '5:00 – 6:30 PM'], ['10th A', 'Science', meena, [2, 4, 6], '5:00 – 6:30 PM'], ['9th B', 'Maths', ravi, [2, 4, 6], '4:00 – 5:30 PM'], ['PUC 1', 'Physics', meena, [1, 3, 5], '6:45 – 8:15 PM'],
       ['8th A', 'Maths', prakash, [1, 3, 5], '4:00 – 5:00 PM'], ['8th A', 'Science', meena, [2, 4], '4:00 – 5:00 PM'], ['9th B', 'Science', meena, [1, 3], '4:00 – 5:30 PM'], ['10th A', 'English', anitha, [6], '3:00 – 4:30 PM'],
       ['PUC 1', 'Chemistry', anitha, [2, 4, 6], '6:45 – 8:15 PM'], ['PUC 2', 'Physics', meena, [2, 4, 6], '7:00 – 8:30 PM'], ['PUC 2', 'Maths', prakash, [1, 3, 5], '6:45 – 8:15 PM'], ['PUC 1', 'Maths', prakash, [2, 4, 6], '5:00 – 6:30 PM']];

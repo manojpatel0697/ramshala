@@ -31,9 +31,10 @@ r.post('/voice/parse', ...W, needFeature('voice', 'Voice marks'), async (req, re
   const { text } = parse(z.object({ text: z.string().trim().min(2).max(3000) }), req.body);
   const mine = await allowedBatches(req.user);
   if (!mine.length) throw bad('No batches are assigned to you yet. Ask the owner to assign your batches.');
-  const classes = [...new Set(mine.map(b => b.cls))];
-  const students = await many(`SELECT id, name, cls, status FROM students WHERE centre_id=$1 AND cls = ANY($2) AND status='active'`, [req.user.centre_id, classes]);
-  const S = { batches: mine.map(b => ({ id: b.id, cls: b.cls, subject: b.subject, teacher_id: b.teacher_id, days: b.days, time: b.time_text })), students, student_parents: [], exams: [], marks: [], attendance: [], fee_dues: [], payments: [], leads: [], notices: [], knowledge_docs: [], knowledge_chunks: [] };
+  const classes_ = [...new Set(mine.map(b => b.cls))];
+  const students = await many(`SELECT id, name, cls, status FROM students WHERE centre_id=$1 AND cls = ANY($2) AND status='active'`, [req.user.centre_id, classes_]);
+  const classes = await many('SELECT name, section, label FROM classes WHERE centre_id=$1 AND label = ANY($2)', [req.user.centre_id, classes_]);
+  const S = { classes, batches: mine.map(b => ({ id: b.id, cls: b.cls, subject: b.subject, teacher_id: b.teacher_id, days: b.days, time: b.time_text })), students, student_parents: [], exams: [], marks: [], attendance: [], fee_dues: [], payments: [], leads: [], notices: [], knowledge_docs: [], knowledge_chunks: [] };
   const out = createBrain(S, { today: todayISO(), centreName: req.centre.name }).parseVoice(text, null);
   res.json(out);
 });
