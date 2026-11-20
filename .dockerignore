@@ -1,0 +1,7 @@
+.git
+**/node_modules
+infra
+server/.devdb
+server/.uploads
+server/test
+cdk.out

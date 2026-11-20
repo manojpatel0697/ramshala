@@ -1,0 +1,127 @@
+// Teacher + owner work: voice/typed marks parsing, marks-sheet photos, confirming marks & attendance, and AI.
+import { Router } from 'express';
+import multer from 'multer';
+import { z } from 'zod';
+import { one, many, tx } from '../db.js';
+import { requireAuth, requireOwner, requireWritable } from '../auth.js';
+import { audit, bad, forbidden, HttpError, normPhone, notFound, parse } from '../http.js';
+import { createBrain } from '../services/brain.js';
+import { brainFor, handleInbound } from '../services/conversation.js';
+import { todayISO } from '../services/dates.js';
+import { analyze, ocrEnabled, reviewFromRows, rowsFromTextract } from '../services/ocr.js';
+import { hasFeature } from '../services/plans.js';
+import { putFile } from '../services/storage.js';
+import { bumpUsage, usageCount } from '../services/usage.js';
+
+const r = Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+const W = [requireAuth, requireWritable];
+const needFeature = (f, label) => (req, _res, next) => (hasFeature(req.sub, f) ? next() : next(new HttpError(402, `${label} is not included in your ${req.sub.limits.name} plan. Move up a plan to use it.`, 'plan')));
+
+/** Batches this user may enter marks for. Owners: all. Teachers: their own. */
+async function allowedBatches(user) {
+  return user.role === 'owner'
+    ? many('SELECT * FROM batches WHERE centre_id=$1', [user.centre_id])
+    : many('SELECT * FROM batches WHERE centre_id=$1 AND teacher_id=$2', [user.centre_id, user.id]);
+}
+const studentsOfCls = (cid, cls) => many(`SELECT id, name, cls FROM students WHERE centre_id=$1 AND cls=$2 AND status='active' ORDER BY roll_no, name`, [cid, cls]);
+
+/* Parse what the teacher said or typed into rows to review. Nothing is saved here. */
+r.post('/voice/parse', ...W, needFeature('voice', 'Voice marks'), async (req, res) => {
+  const { text } = parse(z.object({ text: z.string().trim().min(2).max(3000) }), req.body);
+  const mine = await allowedBatches(req.user);
+  if (!mine.length) throw bad('No batches are assigned to you yet. Ask the owner to assign your batches.');
+  const classes = [...new Set(mine.map(b => b.cls))];
+  const students = await many(`SELECT id, name, cls, status FROM students WHERE centre_id=$1 AND cls = ANY($2) AND status='active'`, [req.user.centre_id, classes]);
+  const S = { batches: mine.map(b => ({ id: b.id, cls: b.cls, subject: b.subject, teacher_id: b.teacher_id, days: b.days, time: b.time_text })), students, student_parents: [], exams: [], marks: [], attendance: [], fee_dues: [], payments: [], leads: [], notices: [], knowledge_docs: [], knowledge_chunks: [] };
+  const out = createBrain(S, { today: todayISO(), centreName: req.centre.name }).parseVoice(text, null);
+  res.json(out);
+});
+
+/* Photo of a printed/handwritten marks sheet → rows to review (Amazon Textract). */
+r.post('/ocr', ...W, needFeature('ocr', 'Photo of marks sheet'), upload.single('photo'), async (req, res) => {
+  const f = req.file; if (!f || !/^image\/(png|jpeg)$/.test(f.mimetype)) throw bad('Upload a JPG or PNG photo of the marks sheet');
+  if (!ocrEnabled()) throw new HttpError(501, 'Photo reading is not switched on for this server yet.');
+  const { batch_id } = parse(z.object({ batch_id: z.string().uuid() }), req.body);
+  const b = (await allowedBatches(req.user)).find(x => x.id === batch_id); if (!b) throw forbidden('That is not one of your batches');
+  const used = await usageCount(req.user.centre_id, 'ocr');
+  if (used >= req.sub.limits.ocr) throw new HttpError(402, `You have used this month's ${req.sub.limits.ocr} photo reads. Type or speak the marks instead.`);
+  const key = `sheets/${req.user.centre_id}/${todayISO()}/${Date.now()}.${f.mimetype === 'image/png' ? 'png' : 'jpg'}`;
+  await putFile(key, f.buffer, f.mimetype);
+  let resp;
+  try { resp = await analyze(f.buffer); }
+  catch (e) { throw new HttpError(e.status || 502, e.status ? e.message : 'Could not read the photo. Try again with a clearer photo.'); }
+  const review = reviewFromRows(rowsFromTextract(resp), await studentsOfCls(req.user.centre_id, b.cls), b.id);
+  await tx(async db => {
+    await bumpUsage(db, req.user.centre_id, 'ocr');
+    await db.query(`INSERT INTO uploads(centre_id,kind,file_key,text,uploaded_by) VALUES ($1,'photo',$2,$3,$4)`, [req.user.centre_id, key, `${review.rows.length} rows read`, req.user.id]);
+  });
+  res.json(review);
+});
+
+/* Confirm reviewed marks and/or attendance. This is the only place marks are written. */
+r.post('/marks/commit', ...W, async (req, res) => {
+  const b = parse(z.object({
+    batch_id: z.string().uuid(), name: z.string().trim().max(60).default('Class Test'), max: z.number().positive().max(1000).nullable().optional(),
+    rows: z.array(z.object({ kind: z.enum(['mark', 'absent']), sid: z.string(), score: z.number().nullable().optional() })).max(600),
+    hasAbsent: z.boolean().default(false), source: z.enum(['voice', 'ocr', 'tap', 'typed']).default('tap'), raw: z.string().max(3000).default(''),
+  }), req.body);
+  const batch = (await allowedBatches(req.user)).find(x => x.id === b.batch_id); if (!batch) throw forbidden('That is not one of your batches');
+  const pool = await studentsOfCls(req.user.centre_id, batch.cls); const ids = new Set(pool.map(s => s.id));
+  const marks = b.rows.filter(x => x.kind === 'mark'); const abs = b.rows.filter(x => x.kind === 'absent');
+  const errs = [];
+  if (b.rows.some(x => !ids.has(x.sid))) errs.push('Pick a student for every row (or remove it).');
+  if (new Set(marks.map(x => x.sid)).size !== marks.length) errs.push('Same student appears twice in marks.');
+  if (marks.length && !(b.max > 0)) errs.push('Enter "out of" marks.');
+  if (marks.some(x => !(x.score >= 0) || x.score > b.max)) errs.push(`Scores must be between 0 and ${b.max}.`);
+  if (!marks.length && !b.hasAbsent) errs.push('Nothing to save.');
+  if (errs.length) throw bad(errs.join(' '));
+  const T = todayISO(); const cid = req.user.centre_id; const label = `${batch.cls} · ${batch.subject}`;
+  const out = await tx(async db => {
+    let examId = null, avg = null;
+    if (marks.length) {
+      let e = (await db.query(`SELECT e.* FROM exams e WHERE e.batch_id=$1 AND lower(e.name)=lower($2) AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.exam_id=e.id) ORDER BY e.date LIMIT 1`, [batch.id, b.name || 'Class Test'])).rows[0];
+      if (e) await db.query('UPDATE exams SET date=$2, max_marks=$3 WHERE id=$1', [e.id, T, b.max]);
+      else e = (await db.query('INSERT INTO exams(centre_id,batch_id,name,subject,max_marks,date) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [cid, batch.id, b.name || 'Class Test', batch.subject, b.max, T])).rows[0];
+      for (const m of marks) await db.query(`INSERT INTO marks(centre_id,exam_id,student_id,score,source,confirmed_by) VALUES ($1,$2,$3,$4,$5,$6)
+        ON CONFLICT (exam_id,student_id) DO UPDATE SET score=EXCLUDED.score, source=EXCLUDED.source, confirmed_by=EXCLUDED.confirmed_by, confirmed_at=now()`, [cid, e.id, m.sid, m.score, b.source, req.user.id]);
+      avg = Math.round(100 * marks.reduce((a, m) => a + m.score, 0) / marks.length / b.max);
+      examId = e.id;
+      await audit(db, cid, req.user.id, `marks.confirmed — ${label} ${e.name}: ${marks.length} students via ${b.source}, avg ${avg}%`, 'marks');
+    }
+    if (b.hasAbsent) {
+      const A = new Set(abs.map(x => x.sid));
+      await db.query('DELETE FROM attendance WHERE batch_id=$1 AND date=$2', [batch.id, T]);
+      for (const s of pool) await db.query('INSERT INTO attendance(centre_id,student_id,batch_id,date,status,source,marked_by) VALUES ($1,$2,$3,$4,$5,$6,$7)', [cid, s.id, batch.id, T, A.has(s.id) ? 'A' : 'P', b.source, req.user.id]);
+      const names = pool.filter(s => A.has(s.id)).map(s => s.name.split(' ')[0]);
+      await audit(db, cid, req.user.id, `attendance — ${label}: ${pool.length - A.size} present, ${A.size} absent (${names.join(', ') || 'none'}) via ${b.source}`, 'attendance');
+    }
+    if (b.source === 'voice' || b.source === 'typed') await db.query(`INSERT INTO uploads(centre_id,kind,text,uploaded_by) VALUES ($1,'voice',$2,$3)`, [cid, b.raw, req.user.id]);
+    return { examId, avg };
+  });
+  res.json({ ok: true, ...out });
+});
+
+/* Owner AI: questions on the centre's own data. */
+r.post('/ai/owner', requireOwner, needFeature('owner_ai', 'Owner AI'), async (req, res) => {
+  const { q: question } = parse(z.object({ q: z.string().trim().min(1).max(500) }), req.body);
+  const used = await usageCount(req.user.centre_id, 'owner_ai');
+  if (used >= req.sub.limits.ownerAi) throw new HttpError(402, `You have used this month's ${req.sub.limits.ownerAi} Owner AI questions.`);
+  const { brain } = await brainFor(req.centre, question);
+  const out = brain.askOwner(question);
+  await tx(db => bumpUsage(db, req.user.centre_id, 'owner_ai'));
+  res.json(out);
+});
+
+/* Owner tries the parent WhatsApp experience in the app (same engine as real WhatsApp; nothing is sent). */
+r.post('/ai/parent-sim', requireOwner, requireWritable, async (req, res) => {
+  const b = parse(z.object({ parent_id: z.string(), q: z.string().trim().min(1).max(1000), phone: z.string().optional() }), req.body);
+  let phone;
+  if (b.parent_id === 'new') { phone = normPhone(b.phone || '9900012345'); if (!phone) throw bad('Enter a valid 10-digit number'); }
+  else if (b.parent_id.startsWith('lead:')) { const l = await one('SELECT whatsapp_no FROM leads WHERE id=$1 AND centre_id=$2', [b.parent_id.slice(5), req.user.centre_id]); if (!l || !l.whatsapp_no) throw notFound(); phone = l.whatsapp_no; }
+  else { const p = await one('SELECT whatsapp_no FROM parents WHERE id=$1 AND centre_id=$2', [b.parent_id, req.user.centre_id]); if (!p) throw notFound(); phone = p.whatsapp_no; }
+  const out = await handleInbound(req.centre, phone, b.q, { simulated: true });
+  res.json(out);
+});
+
+export default r;

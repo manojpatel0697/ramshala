@@ -1,0 +1,13 @@
+{
+  "app": "node bin/app.js",
+  "context": {
+    "region": "ap-south-1",
+    "instanceType": "t4g.small",
+    "dbInstanceType": "t4g.micro",
+    "alertEmail": "",
+    "monthlyBudgetUsd": 40,
+    "domainName": "",
+    "certificateArn": "",
+    "allowSignup": "true"
+  }
+}

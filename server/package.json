@@ -1,0 +1,35 @@
+{
+  "name": "ramshala-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ramshala API server — tuition centre management by Theramify Technologies",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node scripts/dev.js",
+    "migrate": "node src/migrate.js",
+    "seed:demo": "node scripts/seed-demo.js",
+    "admin": "node scripts/admin.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1173.0",
+    "@aws-sdk/client-textract": "^3.1173.0",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "multer": "^2.5.0",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.17",
+    "@electric-sql/pglite-pgvector": "^0.0.18",
+    "@electric-sql/pglite-socket": "^0.2.20"
+  }
+}

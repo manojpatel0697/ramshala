@@ -2,3 +2,9 @@ node_modules/
 .vercel/
 .DS_Store
 *.log
+server/.devdb/
+server/.uploads/
+server/certs/
+infra/cdk.out/
+infra/cdk.context.json
+.env
