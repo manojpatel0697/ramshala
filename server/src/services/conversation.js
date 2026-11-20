@@ -1,5 +1,6 @@
 // Handles one inbound parent / enquiry message: answer from the centre's data, store both
 // messages, hand unsure questions to the owner, and (for real WhatsApp) send the reply.
+import { logger } from '../logger.js';
 import { one, tx } from '../db.js';
 import { audit, fmtPhone } from '../http.js';
 import { createBrain } from './brain.js';
@@ -64,7 +65,7 @@ export async function handleInbound(centre, phone, text, opt = {}) {
     let status = opt.simulated ? 'simulated' : 'sent', waId = null;
     if (!opt.simulated) {
       try { const r = await sendText(centre, phone, reply.text); waId = r.id || null; if (r.skipped) status = 'not_sent'; }
-      catch (e) { status = 'failed'; console.error(e.message); }
+      catch (e) { status = 'failed'; logger.warn('whatsapp send failed', { centre: centre.id, err: e }); }
     }
     await db.query(`INSERT INTO messages(centre_id,parent_id,lead_id,phone,direction,template,status,text,trace,wa_message_id,simulated)
       VALUES ($1,$2,$3,$4,'out',$5,$6,$7,$8,$9,$10)`, [centre.id, parentId, leadId, phone, template, status, reply.text, JSON.stringify(reply.trace || []), waId, !!opt.simulated]);

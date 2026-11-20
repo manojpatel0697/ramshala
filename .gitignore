@@ -8,3 +8,6 @@ server/certs/
 infra/cdk.out/
 infra/cdk.context.json
 .env
+test-results/
+playwright-report/
+coverage/

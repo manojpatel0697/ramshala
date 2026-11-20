@@ -1,0 +1,10 @@
+/* 06-accessibility.css — WCAG 2.1 AA fixes: text contrast, link visibility, keyboard focus. Loaded last so it wins. */
+:root{--green:#067647}
+.btn.green:hover{background:#05603A}
+.nav .grp,.lwlogos span{color:#667085}
+.pipe{color:#64748B}
+.badge.dn{color:#B42318}
+.wm .tm{color:#4B5B63}
+footer.af a{text-decoration:underline}
+:focus-visible{outline:3px solid #F59E0B;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

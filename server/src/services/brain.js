@@ -8,9 +8,10 @@ const inr = n => '₹' + Number(n).toLocaleString('en-IN');
 const listJoin = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1));
 
 export const STOP = new Set('a an the is are was were be been to of in on for and or what which who whom how much many my me i you your our we it its this that there do does did has have had any all with by at from as can could will would please tell about get give show list kindly sir madam hi hello ok okay where when why there here he she his her him they them'.split(' '));
-export const stem = w => (w.length > 4 ? w.replace(/(ings|ing|ies|es|s)$/, '') : w);
+export const stem = w => (w.length > 4 ? (/ies$/.test(w) ? w.replace(/ies$/, 'y') : w.replace(/(ings|ing|es|s)$/, '')) : w);
 export const toks = s => (String(s).toLowerCase().match(/[a-z0-9]+/g) || []).filter(w => !STOP.has(w)).map(stem);
-export const DOMAIN = 'course module practical lab project certificate certification instalment installment emi level grade session lesson trainer training institute coaching computer typing coding programming software language spoken music dance art yoga practice performance mark score test exam fee paid pay attendance absent present class batch timing time holiday admission join demo visit course student teacher math maths science physics chemistry biology english kannada result report enquiry tuition centre center notice pending due average avg risk syllabus board cbse icse state puc leave receipt upi refund draft parent child son daughter today week month monday tuesday wednesday thursday friday saturday sunday open close address location phone fees unit weak improve topper rank homework doubt one-to-one session'.split(' ').map(stem);
+export const RAG_STOP = new Set('child kid son daughter student next get want need term year month week day please know also like would'.split(' ').map(w => (w.length > 4 ? (/ies$/.test(w) ? w.replace(/ies$/, 'y') : w.replace(/(ings|ing|es|s)$/, '')) : w)));
+export const DOMAIN = 'transport van bus pickup drop uniform book material notes study extra revision online offline teacher sir madam mam miss leave sick holiday vacation refund discount scholarship sibling timing course module practical lab project certificate certification instalment installment emi level grade session lesson trainer training institute coaching computer typing coding programming software language spoken music dance art yoga practice performance mark score test exam fee paid pay attendance absent present class batch timing time holiday admission join demo visit course student teacher math maths science physics chemistry biology english kannada result report enquiry tuition centre center notice pending due average avg risk syllabus board cbse icse state puc leave receipt upi refund draft parent child son daughter today week month monday tuesday wednesday thursday friday saturday sunday open close address location phone fees unit weak improve topper rank homework doubt one-to-one session'.split(' ').map(stem);
 
 /** Split knowledge text into ~320-character chunks on sentence boundaries. */
 export function chunkText(text) {
@@ -100,7 +101,7 @@ export function createBrain(S, o) {
   function birthdays(days = 7) {
     const today = toDate(T);
     return S.students.filter(s => s.status === 'active' && s.dob).map(s => {
-      const d = toDate(s.dob); let n = new Date(today.getFullYear(), d.getMonth(), d.getDate()); if (n < today) n.setFullYear(n.getFullYear() + 1);
+      const d = toDate(s.dob); const n = new Date(today.getFullYear(), d.getMonth(), d.getDate()); if (n < today) n.setFullYear(n.getFullYear() + 1);
       return { s, next: n, inDays: Math.round((n - today) / 864e5) };
     }).filter(x => x.inDays < days).sort((a, b) => a.inDays - b.inDays);
   }
@@ -125,7 +126,8 @@ export function createBrain(S, o) {
   // ---- RAG: pgvector candidates (o.vectorHits) reranked with TF-IDF + bigram overlap ----
   function retrieve(q) {
     const C = o.vectorHits && o.vectorHits.length ? o.vectorHits : S.knowledge_chunks;
-    const qt = toks(q); const N = S.knowledge_chunks.length || C.length; if (!C.length || !qt.length) return [];
+    // Words that appear in almost any parent question carry no meaning for finding the right paragraph.
+    const qt = toks(q).filter(w => !RAG_STOP.has(w)); const N = S.knowledge_chunks.length || C.length; if (!C.length || !qt.length) return [];
     const df = {}; S.knowledge_chunks.forEach(c => new Set(toks(c.text)).forEach(w => (df[w] = (df[w] || 0) + 1)));
     const idf = w => Math.log(1 + N / (1 + (df[w] || 0)));
     const vec = t => { const v = {}; t.forEach(w => (v[w] = (v[w] || 0) + 1)); for (const k in v) v[k] *= idf(k); return v; };
@@ -199,7 +201,7 @@ export function createBrain(S, o) {
     if (/(n'?t|not|un)\s*paid|unpaid|pending fee|fees? (pending|due)|overdue|not paid|hasn'?t paid|haven'?t paid|fee defaulter/.test(ql)) {
       it = 'fees.unpaid'; const u = unpaid();
       txt = u.length ? `${new Set(u.map(d => d.student_id)).size} students haven't fully paid (${inr(u.reduce((a, d) => a + bal(d), 0))} pending):\n` + u.map(d => { const s = stu(d.student_id); return `• ${s.name} (${s.cls}) — ${inr(bal(d))}${d.status === 'partial' ? ' balance (part paid)' : ''}, ${d.status === 'overdue' ? 'overdue since ' + fd(d.due_date) : 'due ' + fd(d.due_date)}`; }).join('\n') : 'Everyone has paid this month. ✅';
-    } else if (/absent/.test(ql) && /(\d+)\s*\+?\s*(days?|times|classes)|more than|often/.test(ql)) {
+    } else if (/absent/.test(ql) && /(\d+)\s*(\+|or more|and above|or above)?\s*(days?|times|classes)|more than|at least|often/.test(ql)) {
       it = 'attendance.absent_n'; const n = +((ql.match(/(\d+)/) || [])[1] || 3);
       const l = S.students.map(s => ({ s, a: attOf(s.id, 14) })).filter(x => x.a.absent >= n).sort((a, b) => b.a.absent - a.a.absent);
       txt = l.length ? `Absent ${n}+ days in the last 2 weeks:\n` + l.map(x => `• ${x.s.name} (${x.s.cls}) — ${x.a.absent} days: ${x.a.absDates.map(fd).join(', ')}`).join('\n') : `No student was absent ${n}+ days in the last 2 weeks.`;
@@ -227,7 +229,7 @@ export function createBrain(S, o) {
     } else if (/how many students|total students|student count|number of students/.test(ql)) {
       it = 'students.count'; const act = S.students.filter(s => s.status === 'active');
       txt = `${act.length} active students` + (act.length ? ': ' + [...new Set(act.map(s => s.cls))].map(c => `${c} — ${act.filter(s => s.cls === c).length}`).join(', ') : '.');
-    } else if (/enquir|leads?\b|admission/.test(ql) && !/how|process|join/.test(ql)) {
+    } else if (/enquir|leads?\b|admission/.test(ql) && !/\bhow\b|process|\bjoin/.test(ql)) {
       it = 'enquiries.summary'; const st = ['New', 'Demo booked', 'Follow-up', 'Joined'];
       txt = 'Enquiries: ' + st.map(x => `${x} ${S.leads.filter(l => l.stage === x).length}`).join(' · ') + '\n' + S.leads.filter(l => l.stage !== 'Joined').map(l => `• ${l.name} — ${l.course} (${l.stage}${l.next_followup ? ', follow up ' + fd(l.next_followup) : ''})`).join('\n');
     } else {
@@ -335,7 +337,7 @@ export function createBrain(S, o) {
       out.rows.push({ kind: 'mark', heard: `${nm} ${m[2]}`, sid: f.s ? f.s.id : '', score: +m[2], sim: f.sim, status: f.status });
     }
     if (ai >= 0) {
-      const tail = t.slice(ai).replace(/^\s*absent(ees)?\s*(today|students)?\s*(are|is|were)?\s*[:\-]?/i, '');
+      const tail = t.slice(ai).replace(/^\s*absent(ees)?\s*(today|students)?\s*(are|is|were)?\s*[:-]?/i, '');
       tail.split(/,|\band\b|&|\./i).map(x => x.trim()).filter(x => x && !/^(today|nobody|none|no one)$/i.test(x)).forEach(nm => { const f = fuzzy(nm, pool); out.rows.push({ kind: 'absent', heard: nm, sid: f.s ? f.s.id : '', sim: f.sim, status: f.status }); });
       out.hasAbsent = true;
     }

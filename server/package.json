@@ -11,7 +11,9 @@
     "migrate": "node src/migrate.js",
     "seed:demo": "node scripts/seed-demo.js",
     "admin": "node scripts/admin.js",
-    "test": "node --test --test-concurrency=1 test/*.test.js"
+    "test": "NODE_ENV=test node --test --test-concurrency=1 test/unit/*.test.js test/integration/*.test.js",
+    "test:unit": "NODE_ENV=test node --test test/unit/*.test.js",
+    "test:coverage": "NODE_ENV=test node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=src/**/*.js --test-coverage-lines=80 test/unit/*.test.js test/integration/*.test.js"
   },
   "engines": {
     "node": ">=20"

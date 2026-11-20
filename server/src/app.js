@@ -7,10 +7,12 @@ import { dirname, join } from 'node:path';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { loadSession } from './auth.js';
+import { logger } from './logger.js';
+import { requestContext } from './middleware.js';
 import { HttpError } from './http.js';
 import { safeEqual } from './services/crypto.js';
 import authRoutes from './routes/auth.js';
-import centreRoutes from './routes/centre.js';
+import ownerRoutes from './routes/owner/index.js';
 import workRoutes from './routes/work.js';
 import waRoutes from './routes/whatsapp.js';
 import adminRoutes from './routes/admin.js';
@@ -22,6 +24,7 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 2); // CloudFront → app
+  app.use(requestContext);
 
   app.get('/api/health', async (_req, res) => {
     try { await pool.query('SELECT 1'); res.json({ ok: true, db: 'up' }); } catch { res.status(503).json({ ok: false, db: 'down' }); }
@@ -53,7 +56,7 @@ export function createApp() {
   app.use('/api', loadSession);
   app.use('/api', waRoutes);
   app.use('/api/admin', adminRoutes);
-  app.use('/api', authRoutes, centreRoutes, workRoutes);
+  app.use('/api', authRoutes, ownerRoutes, workRoutes);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 
   // Web app
@@ -67,9 +70,9 @@ export function createApp() {
   app.use((err, req, res, _next) => {
     if (err.name === 'MulterError') err = new HttpError(400, err.code === 'LIMIT_FILE_SIZE' ? 'That file is too large' : 'Upload failed: ' + err.message);
     const status = err.status || err.statusCode || 500;
-    if (status >= 500) console.error(`${req.method} ${req.originalUrl}`, err);
-    const msg = status >= 500 && !(err instanceof HttpError) ? 'Something went wrong. Please try again.' : err.type === 'entity.too.large' ? 'That file is too large' : err.message;
-    res.status(status).json({ error: msg, code: err.code });
+    if (status >= 500) logger.error('request failed', { id: req.id, method: req.method, path: req.originalUrl, err });
+    const msg = status >= 500 && !(err instanceof HttpError) ? 'Something went wrong. Please try again.' : err.type === 'entity.too.large' ? 'That file is too large' : err.type === 'entity.parse.failed' ? 'Invalid request body' : err.message;
+    res.status(status).json({ error: msg, code: err.code, requestId: status >= 500 ? req.id : undefined });
   });
   return app;
 }

@@ -5,14 +5,30 @@
   "description": "Ramshala — tuition centre management, by Theramify Technologies",
   "type": "module",
   "scripts": {
+    "setup": "npm ci && npm --prefix server ci && npm --prefix infra ci",
     "build": "node scripts/build.mjs",
-    "start": "npx --yes serve public -l 3000"
+    "start": "npm --prefix server start",
+    "dev": "npm run build && npm --prefix server run dev",
+    "lint": "eslint .",
+    "test": "npm run lint && npm --prefix server test && npm --prefix infra test",
+    "test:unit": "npm --prefix server run test:unit",
+    "test:coverage": "npm --prefix server run test:coverage",
+    "test:infra": "npm --prefix infra test",
+    "test:e2e": "npm run build && playwright test",
+    "test:load": "node tests/load/load.js",
+    "test:all": "npm test && npm run test:e2e && npm run test:load"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.65.1",
     "apexcharts": "^3.54.1",
+    "autocannon": "^9.0.0",
+    "eslint": "^9.39.5",
+    "globals": "^17.14.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9"
   }

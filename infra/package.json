@@ -6,7 +6,8 @@
   "scripts": {
     "synth": "cdk synth",
     "deploy": "cdk deploy",
-    "diff": "cdk diff"
+    "diff": "cdk diff",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "aws-cdk-lib": "^2.277.0",

@@ -1,5 +1,6 @@
 // Meta WhatsApp Cloud API webhook. Configure in Meta → WhatsApp → Configuration:
 //   Callback URL: https://<your domain>/api/whatsapp/webhook   Verify token: WA_VERIFY_TOKEN
+import { logger } from '../logger.js';
 import { Router } from 'express';
 import { config } from '../config.js';
 import { one } from '../db.js';
@@ -25,7 +26,7 @@ r.post('/whatsapp/webhook', async (req, res) => {
       if (!centre || !phone) continue;
       if (await one('SELECT 1 FROM messages WHERE wa_message_id=$1', [m.id])) continue; // duplicate delivery
       await handleInbound(centre, phone, m.text.slice(0, 1000), { waMessageId: m.id, profileName: m.name });
-    } catch (e) { console.error('whatsapp inbound failed:', e.message); }
+    } catch (e) { logger.error('whatsapp inbound failed', { err: e }); }
   }
 });
 

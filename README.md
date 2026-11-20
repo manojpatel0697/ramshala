@@ -28,15 +28,20 @@ A product of **Theramify Technologies**, Bengaluru · [theramify.in](https://the
 ## Layout
 
 ```
-src/app.html          web app + landing page (one file; live mode talks to /api)
-scripts/build.mjs     inlines assets → public/index.html (committed)
+src/index.html        page skeleton
+src/styles/NN-*.css   styles (06-accessibility.css loads last)
+src/js/NN-*.js        web app modules, in load order (see docs/ARCHITECTURE.md)
+scripts/build.mjs     assembles src/ → public/index.html (committed) + bundles PDF/chart libraries
 server/               Node.js API (Express 5, PostgreSQL + pgvector)
-  src/migrations/     database schema
-  src/routes/         auth, owner, teacher/AI, WhatsApp webhook, admin
-  src/services/       AI brain, embeddings, OCR, WhatsApp, plans, storage
-  scripts/            dev server, demo seed, admin CLI
-  test/               API tests (run on an in-memory Postgres)
-infra/                AWS CDK stack (VPC, RDS, EC2, S3, CloudFront, Secrets, alarms, budget)
+  src/routes/owner/   owner features: classes, students, staff, fees, academics, enquiries, knowledge, settings
+  src/routes/         auth, teacher work + AI, WhatsApp webhook, admin
+  src/services/       AI brain, embeddings, fees, plans, OCR, WhatsApp, storage
+  src/migrations/     database schema (numbered, applied once)
+  test/unit, test/integration
+e2e/                  browser tests (desktop, phone, accessibility)
+tests/load/           load test
+infra/                AWS CDK stack + infrastructure tests
+docs/                 ARCHITECTURE.md, TESTING.md
 ```
 
 ## Run it on your laptop
@@ -44,11 +49,13 @@ infra/                AWS CDK stack (VPC, RDS, EC2, S3, CloudFront, Secrets, ala
 Needs Node.js 20+. No database install — development uses PGlite (Postgres in WebAssembly, with pgvector).
 
 ```bash
-npm run build                 # src/app.html → public/index.html
-cd server && npm install
+npm run setup                 # install everything (root, server, infra)
 npm run dev                   # http://localhost:8080/app
-npm test                      # 10 API tests
+npm test                      # lint + unit + API + infrastructure tests
+npm run test:all              # + browser (desktop, phone, accessibility) and load tests
 ```
+
+See [docs/TESTING.md](docs/TESTING.md) for every kind of test and [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
 
 The first `npm run dev` creates a demo centre: owner **98765 43210 / ramshala-demo**, teacher **98450 10001 / teacher-demo**. Delete `server/.devdb` to start fresh.
 

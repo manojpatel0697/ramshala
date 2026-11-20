@@ -21,8 +21,8 @@ const confOf = (blk, byId) => { const w = (blk.Relationships || []).filter(r => 
 export function rowsFromTextract(resp) {
   const blocks = resp.Blocks || []; const byId = Object.fromEntries(blocks.map(b => [b.Id, b]));
   const lines = blocks.filter(b => b.BlockType === 'LINE').map(b => b.Text).join('\n');
-  const max = +((lines.match(/out\s*of\s*[:\-]?\s*(\d{1,3})/i) || [])[1] || 0) || null;
-  const testName = ((lines.match(/test\s*[:\-]\s*([A-Za-z0-9 ]{3,30})/i) || [])[1] || '').trim() || null;
+  const max = +((lines.match(/out\s*of\s*[:-]?\s*(\d{1,3})/i) || [])[1] || 0) || null;
+  const testName = ((lines.match(/test\s*[:-]\s*([A-Za-z0-9 ]{3,30})/i) || [])[1] || '').trim() || null;
   const rows = [];
   for (const table of blocks.filter(b => b.BlockType === 'TABLE')) {
     const cells = (table.Relationships || []).filter(r => r.Type === 'CHILD').flatMap(r => r.Ids).map(id => byId[id]).filter(b => b && b.BlockType === 'CELL');

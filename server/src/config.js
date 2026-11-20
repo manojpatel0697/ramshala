@@ -33,3 +33,15 @@ export const config = {
   waGraphVersion: env.WA_GRAPH_VERSION || 'v23.0',
   waDryRun: bool(env.WA_DRY_RUN, false),
 };
+
+/** Refuse to start in production with unsafe or missing settings (fail fast instead of failing later). */
+export function validateConfig(c = config) {
+  if (!c.isProd) return [];
+  const problems = [];
+  if (!c.appSecret || c.appSecret.length < 32 || c.appSecret.startsWith('dev-only')) problems.push('APP_SECRET must be a random value of at least 32 characters');
+  if (!c.originVerify) problems.push('ORIGIN_VERIFY must be set (the app should only be reachable through CloudFront)');
+  if (c.storage === 's3' && !c.s3Bucket) problems.push('S3_BUCKET must be set when STORAGE=s3');
+  if (!c.cookieSecure) problems.push('COOKIE_SECURE must be true in production');
+  if (!c.databaseUrl && !process.env.PGHOST) problems.push('DATABASE_URL or PGHOST must be set');
+  return problems;
+}

@@ -12,6 +12,7 @@ if (!process.env.DATABASE_URL) {
   console.log('Local database: PGlite in server/.devdb');
 }
 process.env.WA_DRY_RUN ??= '1';
+process.env.LOG_LEVEL ??= 'warn';
 process.env.ADMIN_TOKEN ??= 'dev-admin-token';
 await import('../src/index.js');
 if (process.env.SEED_DEMO) { const { seedDemo } = await import('./seed-demo.js'); await seedDemo(); }
