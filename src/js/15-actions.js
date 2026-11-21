@@ -135,7 +135,9 @@ const LIVE_ACT={
  lvwa:()=>{const id=val('wpn').trim(),tk=val('wtk').trim();if(id&&!tk&&!CEN().wa_connected)return toast('Enter the access token too');run(()=>api('/centre/whatsapp',{method:'PUT',body:{phone_number_id:id,token:tk,...(val('wwb').trim()?{waba_id:val('wwb').trim()}:{})}}),id?'WhatsApp number saved':'WhatsApp disconnected')},
  vparse:async()=>{const t=val('vt').trim();if(!t)return toast('Type what you said');try{const r=await api('/voice/parse',{body:{text:t}});r.batch=r.batch_id?batch(r.batch_id):null;U.voice=r;render()}catch(e){toast(e.message)}},
  oread:async()=>{if(!U.ocrFile)return toast('Upload a photo first');const fd2=new FormData();fd2.append('batch_id',U.ocrBatch);fd2.append('photo',U.ocrFile);U.ocrBusy=true;render();
-  try{const r=await api('/ocr',{form:fd2});r.batch=batch(r.batch_id);U.ocr=r}catch(e){toast(e.message)}U.ocrBusy=false;render()},
+  try{let r=await api('/ocr',{form:fd2});const t0=Date.now();
+   while(r.status!=='done'){if(Date.now()-t0>180000)throw new Error('Reading is taking too long. Please try again, or type the marks.');U.ocrAhead=r.ahead;render();await new Promise(f=>setTimeout(f,1500));r=await api('/ocr/'+r.job)}
+   r.batch=batch(r.batch_id);U.ocr=r}catch(e){toast(e.message)}U.ocrBusy=false;U.ocrAhead=0;render()},
  rconfirm:a=>{const k=a.dataset.k;const d=U[k];if(!d||!d.batch)return;
   run(()=>api('/marks/commit',{body:{batch_id:d.batch.id,name:d.name||'Class Test',max:d.max||null,rows:d.rows.map(r=>({kind:r.kind,sid:r.sid,score:r.kind==='mark'?+r.score:null})),hasAbsent:!!d.hasAbsent,source:k==='ocr'?'ocr':MIC()?'voice':'typed',raw:d.raw||''}}),r=>{U[k]=null;if(k==='ocr'){U.ocrImg=null;U.ocrFile=null}return'Saved ✓'+(r.alertText?' · '+r.alertText:' The owner sees it live; parents can ask on WhatsApp')})},
  tapsave:()=>{const b=batch(U.tapBatch);const st=studentsOf(b);run(()=>api('/marks/commit',{body:{batch_id:b.id,rows:st.filter(s=>U.tap[s.id]==='A').map(s=>({kind:'absent',sid:s.id})),hasAbsent:true,source:'tap'}}),r=>'Attendance saved ✓'+(r.alertText?' · '+r.alertText:''))},

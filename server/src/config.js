@@ -32,6 +32,7 @@ export const config = {
   waAppSecret: env.WA_APP_SECRET || '',
   waGraphVersion: env.WA_GRAPH_VERSION || 'v23.0',
   waDryRun: bool(env.WA_DRY_RUN, false),
+  waDryRunDelayMs: +(env.WA_DRY_RUN_DELAY_MS || 0), // load tests: pretend each Meta call takes this long
 };
 
 /** Refuse to start in production with unsafe or missing settings (fail fast instead of failing later). */

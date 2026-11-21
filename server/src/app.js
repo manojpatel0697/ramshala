@@ -26,7 +26,9 @@ export const PUBLIC_DIR = process.env.PUBLIC_DIR || join(here, '..', '..', 'publ
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 2); // CloudFront → app
+  // Exactly one proxy (CloudFront) sits in front of the app: trust only the address it appends,
+  // so a client can't fake its IP with its own X-Forwarded-For header to dodge rate limits.
+  app.set('trust proxy', 1);
   app.use(requestContext);
   app.use(compression());
 

@@ -17,6 +17,23 @@ import { fd } from '../services/dates.js';
 import { needFeature } from './owner/_shared.js';
 
 const r = Router();
+
+/** Photos waiting to be read, one at a time, results kept 15 minutes for the teacher's app to collect. */
+const MAX_WAITING = 40;
+const photoQueue = (() => {
+  const jobs = new Map(); let seq = 0, chain = Promise.resolve(), waiting = 0;
+  return {
+    waiting: () => waiting,
+    add(userId, fn) {
+      const id = `${Date.now().toString(36)}${(++seq).toString(36)}`; const j = { userId, status: 'waiting', place: ++waiting };
+      jobs.set(id, j);
+      chain = chain.then(async () => { j.status = 'reading'; try { j.review = await fn(); j.status = 'done'; } catch (e) { j.status = 'error'; j.err = e.message; } waiting--; for (const o of jobs.values()) if (o.status === 'waiting') o.place--; });
+      setTimeout(() => jobs.delete(id), 15 * 60_000).unref();
+      return id;
+    },
+    status(id, userId) { const j = jobs.get(id); if (!j || j.userId !== userId) return null; return { job: id, status: j.status, ahead: j.status === 'waiting' ? j.place - 1 : 0, ...(j.review || {}) }; },
+  };
+})();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 const W = [requireAuth, requireWritable];
 
@@ -51,17 +68,23 @@ r.post('/ocr', ...W, needFeature('ocr', 'Photo of marks sheet'), upload.single('
   const b = (await allowedBatches(req.user)).find(x => x.id === batch_id); if (!b) throw forbidden('That is not one of your batches');
   const used = await usageCount(req.user.centre_id, 'ocr');
   if (used >= req.sub.limits.ocr) throw new HttpError(402, `You have used this month's ${req.sub.limits.ocr} photo reads. Type or speak the marks instead.`);
+  if (photoQueue.waiting() >= MAX_WAITING) throw new HttpError(503, 'Many photos are being read right now. Please try again in a minute.');
   const key = `sheets/${req.user.centre_id}/${todayISO()}/${Date.now()}.${f.mimetype === 'image/png' ? 'png' : 'jpg'}`;
   await putFile(key, f.buffer, f.mimetype);
-  let read;
-  try { read = await readSheet(f.buffer); }
-  catch (e) { throw new HttpError(e.status || 502, e.status ? e.message : 'Could not read the photo. Try again with a clearer photo.'); }
-  const review = reviewFromRows(read, await studentsOfCls(req.user.centre_id, b.cls), b.id);
   await tx(async db => {
     await bumpUsage(db, req.user.centre_id, 'ocr');
-    await db.query(`INSERT INTO uploads(centre_id,kind,file_key,text,uploaded_by) VALUES ($1,'photo',$2,$3,$4)`, [req.user.centre_id, key, `${review.rows.length} rows read`, req.user.id]);
+    await db.query(`INSERT INTO uploads(centre_id,kind,file_key,text,uploaded_by) VALUES ($1,'photo',$2,$3,$4)`, [req.user.centre_id, key, 'photo queued', req.user.id]);
   });
-  res.json(review);
+  // Reading takes a few seconds per photo and photos are read one at a time, so the app gets a job
+  // number at once and asks for the result (no request waits long enough for CloudFront to give up).
+  const pool = await studentsOfCls(req.user.centre_id, b.cls);
+  const job = photoQueue.add(req.user.id, async () => reviewFromRows(await readSheet(f.buffer), pool, b.id));
+  res.status(202).json(photoQueue.status(job, req.user.id));
+});
+r.get('/ocr/:job', requireAuth, (req, res) => {
+  const st = photoQueue.status(req.params.job, req.user.id); if (!st) throw notFound();
+  if (st.status === 'error') throw new HttpError(502, 'Could not read the photo. Try again with a clearer photo, or type the marks.');
+  res.json(st);
 });
 
 /* Confirm reviewed marks and/or attendance. This is the only place marks are written. */

@@ -2,7 +2,7 @@
   "name": "ramshala",
   "version": "0.4.1",
   "private": true,
-  "description": "Ramshala — tuition centre management, by Theramify Technologies",
+  "description": "Ramshala \u2014 tuition centre management, by Theramify Technologies",
   "type": "module",
   "scripts": {
     "setup": "npm ci && npm --prefix server ci && npm --prefix infra ci",
@@ -16,7 +16,8 @@
     "test:infra": "npm --prefix infra test",
     "test:e2e": "npm run build && playwright test",
     "test:load": "node tests/load/load.js",
-    "test:all": "npm test && npm run test:e2e && npm run test:load"
+    "test:all": "npm test && npm run test:e2e && npm run test:load",
+    "test:load:centres": "node tests/load/ten-centres.js"
   },
   "engines": {
     "node": ">=20"

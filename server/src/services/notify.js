@@ -28,6 +28,8 @@ export const TEMPLATES = Object.fromEntries(Object.keys(NAMES).map(k => [k, { na
 const fill = (body, p) => body.replace(/\{\{(\d)\}\}/g, (_, i) => p[i - 1]);
 const lang = l => (LANGS.includes(l) ? l : 'en');
 const RETRY = 60 * 60_000; // try queued alerts again after an hour
+const PARALLEL = 10; // alerts sent at the same time
+export const BACKGROUND_OVER = 40; // more parents than this → send in the background
 const META_LIMIT_ERRORS = new Set([130429, 131048, 131049, 131056, 133016]);
 
 /** Parents (with consent) of the given students: [{ student_id, parent_id, phone, lang }]. */
@@ -61,30 +63,47 @@ export async function sendAlerts(centre, kind, items, opt = {}) {
     for (const x of list) await queue(centre.id, kind, x, opt.at);
     return { ...out, later: list.length };
   }
+  // Big lists (a notice to the whole centre) go out in the background so the owner isn't kept waiting.
+  if (list.length > BACKGROUND_OVER && !opt.now) {
+    for (const x of list) await queue(centre.id, kind, x, new Date());
+    kick();
+    return { ...out, sending: list.length };
+  }
   let left = sub.limits.alerts - (await usageCount(centre.id, 'alerts'));
   // Parents this number has started a chat with in the last 24 h (Meta's daily cap counts unique people).
   const started = new Set((await many(`SELECT DISTINCT phone FROM messages WHERE centre_id=$1 AND direction='out' AND via='template' AND status='sent' AND created_at > now() - interval '24 hours'`, [centre.id])).map(r => r.phone));
   const cap = centre.wa_daily_limit || 250;
+  // 1) Decide for each parent (cheap, in order): over the monthly limit, over Meta's daily cap, or send.
+  const toSend = [];
   for (const x of list) {
     if (left <= 0) { out.overLimit++; continue; }
-    const l = lang(x.lang); const text = fill(TEMPLATES[kind].body[l], x.params);
-    const window = await one(`SELECT 1 FROM messages WHERE centre_id=$1 AND phone=$2 AND direction='in' AND simulated=false AND created_at > now() - interval '23 hours' LIMIT 1`, [centre.id, x.phone]);
+    const window = !!(await one(`SELECT 1 FROM messages WHERE centre_id=$1 AND phone=$2 AND direction='in' AND simulated=false AND created_at > now() - interval '23 hours' LIMIT 1`, [centre.id, x.phone]));
     if (!window && !started.has(x.phone) && started.size >= cap) { await queue(centre.id, kind, x, new Date(Date.now() + RETRY)); out.queued++; continue; }
-    let status = 'sent', waId = null;
-    try {
-      const r = window ? await sendText(centre, x.phone, text) : await sendTemplate(centre, x.phone, TEMPLATES[kind].name, x.params, l);
-      waId = r.id || null;
-      if (r.skipped) { status = 'not_sent'; out.notConnected++; } else { out.sent++; out.sentTo.push(x.parent_id); if (!window) started.add(x.phone); }
-    } catch (e) {
-      if (META_LIMIT_ERRORS.has(e.code)) { await queue(centre.id, kind, x, new Date(Date.now() + RETRY)); out.queued++; continue; }
-      status = 'failed'; out.failed++; logger.warn('alert send failed', { centre: centre.id, kind, err: e });
-    }
-    await tx(async db => {
-      await db.query(`INSERT INTO messages(centre_id,parent_id,phone,direction,template,status,text,trace,wa_message_id,via,alert_kind,alert_params) VALUES ($1,$2,$3,'out',$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [centre.id, x.parent_id, x.phone, 'alert_' + kind, status, text, JSON.stringify([[`Alert: ${kind}${window ? ' (free reply window)' : ''}${l !== 'en' ? ' · ' + l : ''}`, 'bl']]), waId, window ? 'window' : 'template', kind, JSON.stringify({ params: x.params, lang: l })]);
-      if (status === 'sent') { await bumpUsage(db, centre.id, 'alerts'); left--; }
-    });
+    if (!window) started.add(x.phone);
+    left--; toSend.push({ x, window });
   }
+  // 2) Send, several at a time (Meta allows ~80 a second per number).
+  for (let k = 0; k < toSend.length; k += PARALLEL) {
+    await Promise.all(toSend.slice(k, k + PARALLEL).map(async ({ x, window }) => {
+      const l = lang(x.lang); const text = fill(TEMPLATES[kind].body[l], x.params);
+      let status = 'sent', waId = null;
+      try {
+        const r = window ? await sendText(centre, x.phone, text) : await sendTemplate(centre, x.phone, TEMPLATES[kind].name, x.params, l);
+        waId = r.id || null;
+        if (r.skipped) { status = 'not_sent'; out.notConnected++; } else { out.sent++; out.sentTo.push(x.parent_id); }
+      } catch (e) {
+        if (META_LIMIT_ERRORS.has(e.code)) { await queue(centre.id, kind, x, new Date(Date.now() + RETRY)); out.queued++; return; }
+        status = 'failed'; out.failed++; logger.warn('alert send failed', { centre: centre.id, kind, err: e });
+      }
+      await tx(async db => {
+        await db.query(`INSERT INTO messages(centre_id,parent_id,phone,direction,template,status,text,trace,wa_message_id,via,alert_kind,alert_params) VALUES ($1,$2,$3,'out',$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [centre.id, x.parent_id, x.phone, 'alert_' + kind, status, text, JSON.stringify([[`Alert: ${kind}${window ? ' (free reply window)' : ''}${l !== 'en' ? ' · ' + l : ''}`, 'bl']]), waId, window ? 'window' : 'template', kind, JSON.stringify({ params: x.params, lang: l })]);
+        if (status === 'sent') await bumpUsage(db, centre.id, 'alerts');
+      });
+    }));
+  }
+  // A consent request that went out (now or later from the queue) marks the parent as asked.
+  if (kind === 'consent' && out.sentTo.length) await q(`UPDATE parents SET consent_status='asked', consent_asked_at=now(), consent_asks=consent_asks+1 WHERE id = ANY($1)`, [out.sentTo]);
   if (out.overLimit) logger.info('alerts over monthly limit', { centre: centre.id, kind, skipped: out.overLimit });
   return out;
 }
@@ -96,11 +115,18 @@ const queue = (centreId, kind, x, at) => q(`INSERT INTO messages(centre_id,paren
  * Send what is due from the queue. Marks waiting for the evening are merged into one "today's update"
  * per parent. Runs every 15 minutes; alerts still queued after 2 days are dropped (marked failed).
  */
+let running = null, again = false;
+/** Start sending what is due now, without waiting (one run at a time). */
+export function kick() { if (running) { again = true; return; } running = processQueue().catch(e => logger.warn('alert queue failed', { err: e })).finally(() => { running = null; if (again) { again = false; kick(); } }); }
+/** Wait for background sending to finish (tests). */
+export const idle = async () => { while (running) await running; };
+
 export async function processQueue(now = new Date()) {
   await q(`UPDATE messages SET status='failed', trace='[["Not sent: still over Meta daily limit after 2 days","rd"]]' WHERE status='queued' AND created_at < now() - interval '2 days'`);
   const due = await many(`SELECT m.*, c.name AS centre_name FROM messages m JOIN centres c ON c.id=m.centre_id WHERE m.status='queued' AND m.send_after <= $1 ORDER BY m.created_at`, [now]);
   let sent = 0;
-  for (const [cid, rows] of Object.entries(Object.groupBy(due, m => m.centre_id))) {
+  // Centres are independent (each has its own WhatsApp number), so they are sent side by side.
+  await Promise.all(Object.entries(Object.groupBy(due, m => m.centre_id)).map(async ([cid, rows]) => {
     const centre = await one('SELECT * FROM centres WHERE id=$1', [cid]);
     await q('DELETE FROM messages WHERE id = ANY($1)', [rows.map(r => r.id)]);
     // Evening marks: one message per parent with every result of the day.
@@ -110,10 +136,9 @@ export async function processQueue(now = new Date()) {
       return rs.length === 1 ? { kind: 'marks', item: { parent_id: rs[0].parent_id, phone: rs[0].phone, params: ps[0], lang: rs[0].alert_params.lang } }
         : { kind: 'daily', item: { parent_id: rs[0].parent_id, phone: rs[0].phone, lang: rs[0].alert_params.lang, params: [centre.name, [...new Set(ps.map(p => p[1]))].join(', '), ps.map(p => `${p[3]} ${p[2]}`).join('; ')] } };
     });
-    for (const d of [...daily, ...others.map(r => ({ kind: r.alert_kind, item: { parent_id: r.parent_id, phone: r.phone, params: r.alert_params.params, lang: r.alert_params.lang } }))]) {
-      sent += (await sendAlerts(centre, d.kind, [d.item])).sent;
-    }
-  }
+    const jobs = [...daily, ...others.map(r => ({ kind: r.alert_kind, item: { parent_id: r.parent_id, phone: r.phone, params: r.alert_params.params, lang: r.alert_params.lang } }))];
+    for (const [kind, js] of Object.entries(Object.groupBy(jobs, j => j.kind))) sent += (await sendAlerts(centre, kind, js.map(j => j.item), { now: true })).sent;
+  }));
   return sent;
 }
 
@@ -136,7 +161,6 @@ export async function askConsent(centre, parentIds) {
   }
   // Consent requests go to parents who haven't agreed yet — the one alert that doesn't need prior consent.
   const r = await sendAlerts(centre, 'consent', items);
-  if (r.sent) await q(`UPDATE parents SET consent_status='asked', consent_asked_at=now(), consent_asks=consent_asks+1 WHERE id = ANY($1)`, [r.sentTo]);
   return { ...r, skipped };
 }
 
@@ -148,6 +172,7 @@ export function alertSummary(r) {
   if (!r || r.reason === 'plan') return '';
   const bits = [];
   if (r.sent) bits.push(`WhatsApp sent to ${r.sent} parent${r.sent === 1 ? '' : 's'}`);
+  if (r.sending) bits.push(`Sending to ${r.sending} parents on WhatsApp now — it takes a minute or two`);
   if (r.later) bits.push(`${r.later} will go in the 7 pm update`);
   if (r.queued) bits.push(`${r.queued} waiting (WhatsApp's daily limit) — they go out automatically later`);
   if (r.notConnected) bits.push('connect your WhatsApp number in Settings to send alerts');

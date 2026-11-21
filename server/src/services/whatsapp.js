@@ -36,7 +36,7 @@ export async function downloadMedia(centre, mediaId) {
 export async function sendText(centre, toDigits, text) {
   if (!centre.wa_phone_number_id || !centre.wa_token_enc) return { skipped: 'not_connected' };
   const to = toDigits.length === 10 ? '91' + toDigits : toDigits;
-  if (config.waDryRun) return { dryRun: true, to };
+  if (config.waDryRun) { if (config.waDryRunDelayMs) await new Promise(r => setTimeout(r, config.waDryRunDelayMs)); return { dryRun: true, to }; }
   const r = await fetch(`https://graph.facebook.com/${config.waGraphVersion}/${centre.wa_phone_number_id}/messages`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${decrypt(centre.wa_token_enc)}`, 'Content-Type': 'application/json' },
@@ -54,7 +54,7 @@ const cleanParam = t => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 900
 export async function sendTemplate(centre, toDigits, name, params, lang = 'en') {
   if (!centre.wa_phone_number_id || !centre.wa_token_enc) return { skipped: 'not_connected' };
   const to = toDigits.length === 10 ? '91' + toDigits : toDigits;
-  if (config.waDryRun) return { dryRun: true, to, template: name };
+  if (config.waDryRun) { if (config.waDryRunDelayMs) await new Promise(r => setTimeout(r, config.waDryRunDelayMs)); return { dryRun: true, to, template: name }; }
   const r = await fetch(`https://graph.facebook.com/${config.waGraphVersion}/${centre.wa_phone_number_id}/messages`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${decrypt(centre.wa_token_enc)}`, 'Content-Type': 'application/json' },
