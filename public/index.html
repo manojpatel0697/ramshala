@@ -6,7 +6,7 @@
 <title>Ramshala — tuition centre management</title>
 <meta name="description" content="Ramshala runs your tuition centre: marks by voice, attendance in a tap, fee receipts in a click, and parents get answers on WhatsApp.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Instrument+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.1/dist/apexcharts.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js" defer></script>
@@ -495,6 +495,188 @@ td,.hbar .p,.feed b{font-variant-numeric:tabular-nums}
 /* signature: receipt and register numbers set like a ledger */
 .rno{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.92em;letter-spacing:.02em;color:var(--ink)}
 :focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+/* ===== Landing v2 — redesigned with unslop by Damir Sokolovsky (@heydamir), CC BY 4.0 =====
+   Direction: an Indian tuition centre in late-afternoon light; registers, receipt books, chalk.
+   Character: patient, exact, a little warm. Signature: register-style numbers in mono. */
+.lw2{--p0:#FBFAF6;--p1:#F3F1EA;--p2:#E9E5DA;--ln:rgba(31,29,24,.10);--ln2:rgba(31,29,24,.16);--k:#1F1D18;--k2:#55514A;--k3:#857F73;
+ --g:#0B6E4F;--gd:#08573E;--mar:#B45309;--ease:cubic-bezier(.2,.7,.2,1);
+ background:var(--p0);color:var(--k2);font-family:"Instrument Sans",Inter,system-ui,sans-serif;font-size:16px;line-height:1.6}
+.lw2 h1,.lw2 h2,.lw2 h3,.lw2 h4{font-family:"Instrument Sans",Inter,system-ui,sans-serif;color:var(--k);letter-spacing:0}
+.lw2 .rno{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-size:.88em;letter-spacing:0;color:var(--k);font-variant-numeric:tabular-nums}
+.lw2 .lwc{max-width:1200px;padding:0 32px}
+.lw2 section{scroll-margin-top:72px}
+.lw2 .l2htxt{padding:104px 32px 72px}
+.lw2 .rno{white-space:nowrap}
+/* nav */
+.lw2 .lwh{background:rgba(251,250,246,.94);border-bottom:1px solid var(--ln);backdrop-filter:none}
+.lw2 .lwnav{height:64px}
+.lw2 .brand b{font-family:"Instrument Sans",Inter,sans-serif;font-size:18px;font-weight:600;letter-spacing:0}
+.lw2 .brand svg{width:28px;height:28px}
+.lw2 .lwlinks{gap:32px;font-size:15px;color:var(--k2)}
+.lw2 .lwlinks a:hover,.lw2 .lwlink:hover{color:var(--k)}
+.lw2 .lwlink{color:var(--k);font-size:15px}
+.lw2 .l2navr{gap:24px}
+/* buttons */
+.lw2 .lwbtn{font-family:inherit;font-weight:500;font-size:15px;border-radius:8px;padding:10px 16px;background:var(--g);border-color:var(--g);transition:background-color .15s var(--ease),border-color .15s var(--ease)}
+.lw2 .lwbtn:hover{background:var(--gd);border-color:var(--gd);transform:none}
+.lw2 .lwbtn:active{transform:scale(.98)}
+.lw2 .lwbtn.lg{padding:12px 20px;font-size:16px;border-radius:10px}
+.lw2 .lwbtn.ghost{background:#fff;color:var(--k);border-color:var(--ln2)}.lw2 .lwbtn.ghost:hover{background:var(--p1)}
+/* hero: scene + product rising from the bottom */
+.l2hero{position:relative;padding-top:64px;background:var(--p0)}
+.l2scene{position:absolute;inset:64px 0 auto 0;height:min(760px,calc(100vh - 64px));min-height:600px;overflow:hidden}
+.l2scene img{width:100%;height:100%;object-fit:cover;object-position:70% 40%;display:block}
+.l2scene:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(251,250,246,.94) 0%,rgba(251,250,246,.86) 34%,rgba(251,250,246,0) 62%),linear-gradient(0deg,var(--p0) 0%,rgba(251,250,246,0) 26%)}
+.l2htxt{position:relative;padding-top:96px;padding-bottom:64px;max-width:1200px}
+.l2htxt>*{max-width:560px}
+.l2offer{display:inline-block;font-size:14px;font-weight:500;color:var(--gd);cursor:pointer;text-decoration:underline;text-decoration-color:rgba(11,110,79,.3);text-underline-offset:4px}
+.l2offer:hover{text-decoration-color:var(--g)}
+.l2hero h1{font-family:Newsreader,Georgia,serif;font-weight:400;font-size:68px;line-height:1.04;letter-spacing:-.025em;margin:20px 0 20px;max-width:600px}
+.l2lead{font-size:19px;line-height:1.55;color:var(--k2);max-width:500px}
+.l2ctas{gap:12px;margin-top:32px}
+.l2meta{margin-top:16px;font-size:14px;color:var(--k3)}
+.l2prod{position:relative;padding-top:24px}
+.l2win{background:#fff;border:1px solid var(--ln2);border-radius:16px;overflow:hidden;box-shadow:0 1px 2px rgba(31,29,24,.06),0 24px 48px -24px rgba(31,29,24,.22);max-width:1080px;margin:0 auto}
+.l2bar{display:flex;align-items:center;gap:6px;height:40px;padding:0 16px;border-bottom:1px solid var(--ln);background:var(--p1)}
+.l2bar i{width:10px;height:10px;border-radius:50%;background:var(--p2)}
+.l2bar span{margin-left:12px;font-size:13px;color:var(--k3)}
+.l2win img{display:block;width:100%}
+.l2for{padding:48px 0 0}
+.l2for p{text-align:center;font-size:15px;color:var(--k3);max-width:760px;margin:0 auto}
+/* feature chapters */
+.l2feat{padding:96px 0 32px}
+.l2ch{display:grid;grid-template-columns:1.1fr 1fr;gap:72px;align-items:center;padding:56px 0}
+.l2ch.rev .l2media{order:2}
+.l2no{display:block;font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-size:13px;color:var(--k3);margin-bottom:16px}
+.l2txt h2,.l2owner h2,.l2how h2,.l2faq h2,.l2cta h2{font-family:Newsreader,Georgia,serif;font-weight:400;font-size:44px;line-height:1.1;letter-spacing:-.02em;margin-bottom:16px}
+.l2txt>p{font-size:17px;max-width:480px}
+.l2list{list-style:none;margin-top:28px;border-top:1px solid var(--ln)}
+.l2list li{padding:12px 0 12px 28px;border-bottom:1px solid var(--ln);color:var(--k);font-size:15px;position:relative}
+.l2list li:before{content:"";position:absolute;left:2px;top:19px;width:12px;height:7px;border-left:1.5px solid var(--g);border-bottom:1.5px solid var(--g);transform:rotate(-45deg)}
+.l2media{position:relative;padding-bottom:48px}
+.l2photo{width:84%;aspect-ratio:4/3;object-fit:cover;border-radius:16px;display:block}
+.l2ch.rev .l2photo{margin-left:auto}
+/* voice moment */
+.l2voice{position:absolute;right:0;bottom:0;width:58%;background:#fff;border:1px solid var(--ln2);border-radius:14px;padding:20px;box-shadow:0 20px 40px -20px rgba(31,29,24,.3)}
+.l2said{font-family:Newsreader,Georgia,serif;font-size:17px;line-height:1.45;color:var(--k);padding-bottom:16px;border-bottom:1px dashed var(--ln2)}
+.l2rows div{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--ln);font-size:14px}
+.l2rows b{font-family:"IBM Plex Mono",ui-monospace,monospace;font-weight:500;color:var(--k);font-variant-numeric:tabular-nums}
+.l2rows small{color:var(--k3);font-weight:400}
+.l2rows .un{background:#FEF3C7;margin:0 -8px;padding:8px;border-radius:6px;border-bottom:none}
+.l2rows em{font-style:normal;color:var(--mar);font-size:13px;margin-left:6px}
+.l2rows .ab{font-family:inherit;color:#B42318;font-weight:500}
+.l2conf{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;color:var(--k3)}
+.l2conf svg{color:var(--g)}
+/* whatsapp moment */
+.l2wa{position:absolute;left:0;bottom:0;width:52%;border-radius:16px;overflow:hidden;border:1px solid var(--ln2);box-shadow:0 20px 40px -20px rgba(31,29,24,.35);background:#EFE7DD}
+.l2wah{display:flex;align-items:center;gap:10px;background:#075E54;color:#fff;padding:12px 14px}
+.l2wah span{width:32px;height:32px;border-radius:50%;background:#fff;color:#075E54;display:grid;place-items:center;font-size:12px;font-weight:600}
+.l2wah b{display:block;font-size:14px;font-weight:500;line-height:1.2}.l2wah small{font-size:12px;opacity:.8}
+.l2wab{padding:12px;display:flex;flex-direction:column;gap:8px}
+.l2wab p{max-width:86%;font-size:13.5px;line-height:1.45;padding:8px 10px;border-radius:8px;color:#111B21;box-shadow:0 1px .5px rgba(0,0,0,.1)}
+.l2wab .in{align-self:flex-end;background:#D9FDD3}.l2wab .out{align-self:flex-start;background:#fff}
+/* receipt moment */
+.l2rmedia{padding:24px 0;display:flex;justify-content:center;background:var(--p1);border-radius:16px}
+.l2rcpt{position:relative;width:min(440px,86%);background:#FFFDF8;padding:28px 28px 24px;border-radius:4px;box-shadow:0 1px 2px rgba(31,29,24,.08),0 18px 36px -18px rgba(31,29,24,.3);transform:rotate(-1.2deg);margin:40px 0;
+ background-image:repeating-linear-gradient(0deg,transparent 0 31px,rgba(11,110,79,.07) 31px 32px)}
+.l2rcpt:before{content:"";position:absolute;left:0;right:0;top:-6px;height:12px;background:radial-gradient(circle at 6px 6px,var(--p1) 4px,transparent 4.5px) 0 0/12px 12px repeat-x}
+.l2rhd{display:flex;justify-content:space-between;gap:16px;padding-bottom:16px;border-bottom:2px solid var(--k);margin-bottom:16px}
+.l2rhd b{display:block;font-size:17px;color:var(--k);font-weight:600}.l2rhd small{display:block;font-size:12px;color:var(--k3)}
+.l2rhd .r{text-align:right}.l2rhd .rno{font-size:14px;color:#B42318}
+.l2rcpt dl{display:grid;grid-template-columns:112px 1fr;gap:8px 12px;font-size:14px}
+.l2rcpt dt{color:var(--k3)}.l2rcpt dd{color:var(--k);font-family:Newsreader,Georgia,serif;font-size:16px;line-height:1.35}
+.l2ramt{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:20px;padding:12px 0;border-top:1px solid var(--ln2);border-bottom:1px solid var(--ln2)}
+.l2ramt span{font-family:Newsreader,Georgia,serif;font-style:normal;color:var(--k2);font-size:15px}
+.l2ramt b{font-family:"IBM Plex Mono",ui-monospace,monospace;font-weight:500;font-size:24px;color:var(--k)}
+.l2rft{display:flex;justify-content:space-between;align-items:center;margin-top:16px;font-size:13px;color:var(--k3)}
+.l2stamp{border:2px solid var(--mar);color:var(--mar);padding:4px 12px;border-radius:6px;font-weight:600;font-size:15px;transform:rotate(-8deg);opacity:.85}
+/* owner */
+.l2owner{display:grid;grid-template-columns:1fr 1.1fr;gap:72px;align-items:start;padding:72px 0 64px;border-top:1px solid var(--ln);margin-top:40px}
+.l2owner p{font-size:17px;max-width:460px}
+.l2grid{list-style:none;display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--ln)}
+.l2grid li{padding:20px 20px 20px 0;border-bottom:1px solid var(--ln)}
+.l2grid b{display:block;color:var(--k);font-weight:500}.l2grid span{font-size:15px;color:var(--k3)}
+/* how */
+.l2how{background:var(--p1);padding:96px 0}
+.l2howg{display:grid;grid-template-columns:1fr 1.25fr;gap:72px;align-items:start}
+.l2how p{font-size:17px;max-width:420px;margin-bottom:20px}
+.l2steps{list-style:none;border-top:1px solid var(--ln2)}
+.l2steps li{display:grid;grid-template-columns:56px 1fr;gap:16px;padding:20px 0;border-bottom:1px solid var(--ln2)}
+.l2steps .rno{color:var(--g);font-size:15px;padding-top:2px}
+.l2steps b{display:block;color:var(--k);font-weight:500;font-size:17px;margin-bottom:4px}
+.l2steps p{margin:0;font-size:15px;max-width:none;color:var(--k2)}
+/* promise */
+.l2prom{padding:112px 0;text-align:center}
+.l2prom blockquote{font-family:Newsreader,Georgia,serif;font-size:36px;line-height:1.3;color:var(--k);letter-spacing:-.01em;max-width:900px;margin:0 auto 20px}
+.l2prom p{color:var(--k3);font-size:15px}
+/* pricing, restyled in place */
+.lw2 #pricing{padding:96px 0;background:#fff;border-top:1px solid var(--ln);border-bottom:1px solid var(--ln)}
+.lw2 #pricing .wrapx{max-width:1200px;padding:0 32px}
+.lw2 #pricing h2.t{font-family:Newsreader,Georgia,serif;font-weight:400;font-size:44px;letter-spacing:-.02em;color:var(--k)}
+.lw2 #pricing p.st{font-size:17px;color:var(--k2)}
+.lw2 .offerb{background:var(--p1);border:1px solid var(--ln);color:var(--k2);border-radius:10px;font-size:15px}
+.lw2 .offerb b{color:var(--k);font-weight:500}
+.lw2 .pick label{color:var(--k)}
+.lw2 .billtg{background:var(--p1)}
+.lw2 .plan{border:1px solid var(--ln2);border-radius:16px;padding:24px;box-shadow:none;background:var(--p0)}
+.lw2 .plan.pop{border:1.5px solid var(--g);background:#fff;box-shadow:none}
+.lw2 .plan .popb{background:var(--g);border-radius:6px;font-weight:500;top:-11px;left:24px}
+.lw2 .plan h3{font-size:20px;font-weight:600}
+.lw2 .plan .pr b{font-family:"IBM Plex Mono",ui-monospace,monospace;font-weight:500;font-size:34px;letter-spacing:-.01em}
+.lw2 .plan .btn{border-radius:8px;font-weight:500}
+.lw2 .plan .btn.ghost{background:#fff;border-color:var(--ln2)}
+.lw2 .ticks.sm li{font-size:14.5px;color:var(--k2)}.lw2 .ticks li svg{color:var(--g)}
+.lw2 .incl{background:var(--p0);border:1px solid var(--ln2);border-radius:16px}
+.lw2 .incl h3{font-weight:600}
+.lw2 #pricing .card{background:var(--p0);border:1px solid var(--ln2);border-radius:16px}
+.lw2 #pricing th{color:var(--k3)}.lw2 #pricing td{color:var(--k2)}.lw2 #pricing td b{font-family:"IBM Plex Mono",ui-monospace,monospace;font-weight:500;color:var(--k)}
+/* faq */
+.l2faq{padding:96px 0}
+.l2faqg{display:grid;grid-template-columns:1fr 1.5fr;gap:72px;align-items:start}
+.l2faq p a{color:var(--g);text-decoration:underline;text-underline-offset:3px}
+.l2faq details{border-bottom:1px solid var(--ln2)}
+.l2faq details:first-child{border-top:1px solid var(--ln2)}
+.l2faq summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:20px 0;font-weight:500;font-size:17px;color:var(--k)}
+.l2faq summary::-webkit-details-marker{display:none}
+.l2faq summary span{color:var(--k3);display:flex;transition:transform .2s var(--ease)}
+.l2faq details[open] summary span{transform:rotate(180deg)}
+.l2faq details p{padding:0 0 20px;font-size:16px;color:var(--k2);max-width:620px}
+/* cta + footer */
+.l2cta{background:var(--p1);padding:96px 0;text-align:center}
+.l2cta p{font-size:17px;max-width:520px;margin:0 auto}
+.l2cta .l2ctas{justify-content:center}
+.lw2 .lwfoot{background:var(--p0);border-top:1px solid var(--ln)}
+.lw2 .lwfgrid h4{text-transform:none;letter-spacing:0;font-size:14px;font-weight:600;color:var(--k)}
+.lw2 .lwfgrid p,.lw2 .lwfgrid>div:not(:first-child) a,.lw2 .lwfgrid>div:not(:first-child) span{color:var(--k3);font-size:15px}
+.lw2 .lwfbar{border-color:var(--ln);color:var(--k3)}
+.lw2 a:focus-visible,.lw2 button:focus-visible,.lw2 summary:focus-visible{outline:2px solid var(--g);outline-offset:2px;border-radius:4px}
+@media(max-width:1024px){
+ .l2ch,.l2owner,.l2howg,.l2faqg{grid-template-columns:1fr;gap:40px}
+ .l2ch.rev .l2media{order:0}
+ .l2hero h1{font-size:56px}
+}
+@media(max-width:760px){
+ .lw2 .lwc,.lw2 #pricing .wrapx{padding:0 20px}
+ .lw2 .l2navr{flex-wrap:nowrap;gap:12px}.lw2 .lwlink.hide-m{display:none}.lw2 .lwnav .lwbtn{padding:8px 14px;font-size:14px}
+ .l2hero{padding-top:64px}
+ .l2scene{position:relative;inset:auto;height:auto;min-height:0;aspect-ratio:4/3}
+ .l2scene img{object-position:72% 40%}
+ .l2scene:after{background:linear-gradient(0deg,var(--p0) 0%,rgba(251,250,246,0) 30%)}
+ .lw2 .l2htxt{padding:8px 20px 40px}
+ .l2hero h1{font-size:40px;line-height:1.06}
+ .l2lead{font-size:17px}
+ .l2ctas .lwbtn{flex:1 1 100%;justify-content:center}
+ .l2win{border-radius:12px}.l2bar{height:32px}.l2bar span{display:none}
+ .l2feat{padding:48px 0 0}.l2ch{padding:32px 0}
+ .l2txt h2,.l2owner h2,.l2how h2,.l2faq h2,.l2cta h2,.lw2 #pricing h2.t{font-size:32px}
+ .l2photo{width:100%}
+ .l2voice,.l2wa{position:relative;width:auto;margin:-48px 16px 0}
+ .l2media{padding-bottom:0}
+ .l2rcpt{padding:20px;width:92%}.l2rcpt dl{grid-template-columns:84px 1fr;font-size:13px}.l2rcpt dd{font-size:14.5px}.l2rhd{flex-direction:column;gap:8px}.l2rhd .r{text-align:left}.l2ramt span{font-size:13.5px}
+ .l2grid{grid-template-columns:1fr}
+ .l2how,.l2faq,.l2cta,.lw2 #pricing{padding:64px 0}
+ .l2prom{padding:72px 0}.l2prom blockquote{font-size:26px}
+}
 </style>
 
 
@@ -900,28 +1082,69 @@ const LW_FAQ=[['Do parents need to install an app?','No. Parents only use WhatsA
  ['How long does the launch offer last?','For the first '+OFFER_SEATS+' centres. Your offer price is locked for 12 months, then moves to the regular price.'],
  ['Where is our data stored?','On servers in India. Your centre can export or delete its data at any time.'],
  ['Is GST extra?','Prices are shown without GST. GST is added only if applicable to your invoice.']];
-function landing(){const y=U.bill==='y';return`<div class="lw">
-<header class="lwh"><div class="lwc lwnav">${brand()}<nav class="lwlinks"><a data-act="scroll" data-to="features">Features</a><a data-act="scroll" data-to="how">How it works</a><a data-act="scroll" data-to="pricing">Pricing</a><a data-act="scroll" data-to="faq">FAQ</a></nav><div class="row"><a class="lwlink hide-m" data-act="demo">Live demo</a><a class="lwbtn" href="${WA_TRIAL}" target="_blank" rel="noopener">Start free trial</a></div></div></header>
-<section class="lwhero"><div class="lwc lwhgrid"><div class="lwhtxt">
- <a class="lwpill" data-act="scroll" data-to="pricing">Launch offer: up to 33% off for the first ${OFFER_SEATS} centres</a>
- <h1>Run your tuition centre without the notebook.</h1>
- <p class="lwlead">Teachers speak the marks. Fees print as receipts. Parents get answers on WhatsApp about their own child. Ramshala puts the whole centre on one simple screen.</p>
- <div class="row lwctas"><a class="lwbtn lg" href="${WA_TRIAL}" target="_blank" rel="noopener">Start 2-day free trial ${ic('out',16)}</a><button class="lwbtn lg ghost" data-act="demo">${ic('dash',16)} Open live demo</button></div>
- <p class="lwsmall">From ₹399/month · no setup fee · no card needed</p></div>
- <div class="lwhimg">${pimg('img/hero.jpg','Tuition teacher speaking marks into her phone in a classroom','ph1',heroMock())}<div class="float f1"><span class="fi2">${ic('check',18)}</span><div><b>12 marks saved</b>10th A Maths · by voice</div></div><div class="float f2"><span class="fi2">${ic('wa',18)}</span><div><b>Parent answered</b>"Is there class Monday?"</div></div></div></div></section>
-<section class="lwstrip"><div class="lwc"><p>Made for tuition centres, coaching classes and training institutes. CBSE, ICSE, State Board, PUC, competitive exams, computer classes and more</p></div></section>
-<section class="lwgray" id="features"><div class="lwc lwfeat">
- <div class="lwf"><div class="lwftxt"><h2>The whole centre on one dashboard</h2><p>See fees collected, students at risk and parent questions the moment you open Ramshala — no registers, no Excel.</p>${lwList(['Live fees collected and pending, month by month','At-risk students: marks dropping and missing classes','Parent questions the AI couldn\'t answer, waiting for you','Teachers, batches, timetable and notices in one place'])}<p>Every change is recorded in an audit log, so you always know who did what.</p></div><div>${shot('img/app-dashboard.jpg','Ramshala owner dashboard')}</div></div>
- <div class="lwf rev"><div class="lwftxt"><h2>Teachers speak. Ramshala types.</h2><p>"10th A maths unit test out of 50 — Rahul 42, Priya 38, absent Kiran." Ramshala matches names, fills marks and attendance, and flags anything unsure.</p>${lwList(['Voice, a photo of the marks sheet, or a tap','Unsure names highlighted for the teacher to fix','Nothing saved until the teacher confirms','Report cards and attendance registers as PDF'])}</div><div>${shot('img/app-teacher.jpg','Teacher entering marks by voice in Ramshala')}</div></div>
- <div class="lwf"><div class="lwftxt"><h2>Parents stop calling for small things</h2><p>"How much fee is pending?" "Is there class on Monday?" Parents ask on WhatsApp and get the answer straight away — only ever about their own child.</p>${lwList(['No app and no login for parents','New numbers become admission enquiries','Unsure questions go to the owner, never guessed'])}</div><div class="lwduo">${pimg('img/parent.jpg','Parent reading a WhatsApp reply from the tuition centre','lwduo-bg',ic('wa',44))}<img class="lwduo-phone" src="img/app-whatsapp.jpg" alt="WhatsApp conversation with Ramshala" loading="lazy"></div></div>
- <div class="lwf rev"><div class="lwftxt"><h2>Fees without the notebook</h2><p>Record cash or UPI and part payments. Every payment gets a numbered receipt to print or share, and the fee sheet is one click away.</p>${lwList(['Numbered receipts as PDF, amount in words','Fee paid sheet, pending list and CSV for Excel','Copy a polite reminder for any parent in one tap'])}</div><div class="lwduo">${pimg('img/fees.jpg','Owner handing a fee receipt to a parent','lwduo-bg',ic('rupee',44))}${shot('img/app-fees.jpg','Ramshala fees and receipts','lwduo-shot')}</div></div>
+const fb=(src,old,alt,cls,eager)=>`<img class="${cls||''}" src="${src}" data-fb="${old}" onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.removeAttribute('data-fb')}" alt="${esc(alt)}" ${eager?'fetchpriority="high"':'loading="lazy"'}>`;
+const L2_STEPS=[['Set up your centre','Add your own classes, batches, teachers, fee plans and students. We do it with you on WhatsApp.'],['Teachers speak, snap or tap','Marks and attendance in seconds. The teacher checks and confirms before anything is saved.'],['You see it the same minute','Fees, marks and students at risk update on your dashboard as they happen.'],['Parents ask on WhatsApp','Answers come from your centre\'s own data, about their own child, any time of day.']];
+function landing(){return`<div class="lw lw2">
+<header class="lwh"><div class="lwc lwnav">${brand()}<nav class="lwlinks"><a data-act="scroll" data-to="features">Features</a><a data-act="scroll" data-to="how">How it works</a><a data-act="scroll" data-to="pricing">Pricing</a><a data-act="scroll" data-to="faq">FAQ</a></nav><div class="row l2navr"><a class="lwlink hide-m" data-act="demo">Live demo</a><a class="lwbtn" href="${WA_TRIAL}" target="_blank" rel="noopener">Start free trial</a></div></div></header>
+
+<section class="l2hero">
+ <div class="l2scene">${fb('img/scene.jpg','img/hero.jpg','A tuition centre classroom in afternoon light','',true)}</div>
+ <div class="lwc l2htxt">
+  <a class="l2offer" data-act="scroll" data-to="pricing">Launch offer · up to 33% off for the first ${OFFER_SEATS} centres</a>
+  <h1>Run your tuition centre without the notebook</h1>
+  <p class="l2lead">Teachers speak the marks. Fees print as numbered receipts. Parents get answers on WhatsApp about their own child. Your whole centre on one screen.</p>
+  <div class="row l2ctas"><a class="lwbtn lg" href="${WA_TRIAL}" target="_blank" rel="noopener">Start 2-day free trial</a><button class="lwbtn lg ghost" data-act="demo">Open live demo</button></div>
+  <p class="l2meta">From ₹399 a month · no setup fee · no card needed</p>
+ </div>
+ <div class="lwc l2prod"><div class="l2win"><div class="l2bar"><i></i><i></i><i></i><span>Sunrise Tutorials · Dashboard</span></div><img src="img/app-dashboard.jpg" alt="Ramshala owner dashboard with fees collected, pending fees and students at risk" fetchpriority="high"></div></div>
+</section>
+
+<section class="l2for"><div class="lwc"><p>Made for tuition centres, coaching classes and training institutes. CBSE, ICSE, State Board, PUC, competitive exams, computer classes and more</p></div></section>
+
+<section id="features" class="l2feat"><div class="lwc">
+ <div class="l2ch">
+  <div class="l2media">${fb('img/teacher-voice.jpg','img/tests.jpg','A tutor reading marks aloud into his phone','l2photo')}
+   <div class="l2voice" aria-hidden="true"><p class="l2said">"10th A maths, unit test out of 50. Rahul 42, Priya 38, Arjun 45. Absent Kiran."</p>
+    <div class="l2rows"><div><span>Rahul Sharma</span><b>42<small>/50</small></b></div><div><span>Priya Nair</span><b>38<small>/50</small></b></div><div class="un"><span>Arjun? <em>2 matches</em></span><b>45<small>/50</small></b></div><div><span>Kiran Rao</span><b class="ab">Absent</b></div></div>
+    <p class="l2conf">${ic('check',14)} Teacher confirms before saving</p></div></div>
+  <div class="l2txt"><span class="l2no">01 · Marks and attendance</span><h2>Teachers speak. Ramshala types.</h2><p>Ramshala hears the batch, the test and the marks, matches every name to your register and flags anything it isn't sure about.</p>
+   <ul class="l2list"><li>Voice, a photo of the marks sheet, or a tap</li><li>Unsure names highlighted for the teacher to fix</li><li>Nothing saved until the teacher confirms</li><li>Report cards and attendance registers as PDF</li></ul></div>
+ </div>
+
+ <div class="l2ch rev">
+  <div class="l2media">${fb('img/parent-evening.jpg','img/parent.jpg','A father reading a message from the tuition centre','l2photo')}
+   <div class="l2wa" aria-hidden="true"><div class="l2wah"><span>ST</span><div><b>Sunrise Tutorials</b><small>Business account</small></div></div>
+    <div class="l2wab"><p class="in">How much fee is pending for Rahul?</p><p class="out">November fee of ₹3,500 for Rahul Sharma is paid. UPI on 12 Nov, receipt <span class="rno">SR/26-27/0242</span>.</p><p class="in">Is there class on Monday?</p><p class="out">Yes. Maths for 10th A, 5:00 to 6:30 PM.</p></div></div></div>
+  <div class="l2txt"><span class="l2no">02 · Parents on WhatsApp</span><h2>Parents stop calling for small things</h2><p>Fees, marks, attendance, timings and notices. Parents ask on WhatsApp and get the answer straight away, only ever about their own child.</p>
+   <ul class="l2list"><li>No app and no login for parents</li><li>New numbers become admission enquiries</li><li>Questions it can't answer go to you, never guessed</li></ul></div>
+ </div>
+
+ <div class="l2ch">
+  <div class="l2media l2rmedia"><div class="l2rcpt" aria-hidden="true">
+   <div class="l2rhd"><div><b>Sunrise Tutorials</b><small>Bengaluru</small></div><div class="r"><small>Receipt no.</small><span class="rno">SR/26-27/0242</span></div></div>
+   <dl><dt>Received from</dt><dd>Mr. Anil Sharma, parent of Rahul Sharma, 10th A</dd><dt>Towards</dt><dd>Tuition fee, November 2026</dd><dt>Mode</dt><dd>UPI · ref 4318 2290 7741</dd><dt>Date</dt><dd>12 Nov 2026</dd></dl>
+   <div class="l2ramt"><span>Rupees three thousand five hundred only</span><b>₹3,500</b></div>
+   <div class="l2rft"><span>Balance due ₹0</span><span class="l2stamp">Paid</span></div></div></div>
+  <div class="l2txt"><span class="l2no">03 · Fees and receipts</span><h2>Fees without the notebook</h2><p>Record cash, UPI and part payments. Every payment gets a numbered receipt to print or share, and the month's fee sheet is one click away.</p>
+   <ul class="l2list"><li>Numbered receipts as PDF, amount in words</li><li>Fee paid sheet, pending list and CSV for Excel</li><li>Copy a polite reminder for any parent in one tap</li></ul></div>
+ </div>
+
+ <div class="l2owner"><div><span class="l2no">04 · For the owner</span><h2>The whole centre on one dashboard</h2><p>Open Ramshala and see what needs you today. No registers, no Excel. Every change is kept in an audit log, so you always know who did what.</p></div>
+  <ul class="l2grid"><li><b>Fees</b><span>Collected and pending, month by month</span></li><li><b>Students at risk</b><span>Marks dropping and classes missed</span></li><li><b>Parent questions</b><span>The ones that need your answer</span></li><li><b>Teachers and batches</b><span>Timetable, tests and notices in one place</span></li></ul></div>
 </div></section>
-<section id="how"><div class="lwc lwwork"><div class="lwwtxt"><h2>Up and running in a day</h2><p>No training sessions. If your teachers can use WhatsApp, they can use Ramshala. We set it up with you.</p><a class="lwlink" data-act="demo">Try the live demo ${ic('out',14)}</a></div>
- <div class="lwwgrid">${[['grid','Set up your centre','Add batches, teachers, fee plans and students.'],['mic','Teachers speak, snap or tap','Marks and attendance in seconds, confirmed by the teacher.'],['dash','Owner sees it live','Fees, marks and at-risk students update instantly.'],['wa','Parents ask on WhatsApp','Answers come from your own data, 24×7.']].map(([i,t,d])=>`<div><span class="lwic">${ic(i,22)}</span><h3>${t}</h3><p>${d}</p></div>`).join('')}</div></div></section>
-<section class="lwgray"><div class="lwc lwpromise"><span class="lwic big">${ic('check',26)}</span><blockquote>Teachers confirm every mark. Parents see only their own child. Your centre's data stays on Indian servers and stays yours.</blockquote><p><b>The Ramshala promise</b> · built by Theramify Technologies, Bengaluru</p></div></section>
+
+<section id="how" class="l2how"><div class="lwc l2howg"><div><h2>Up and running in a day</h2><p>No training sessions. If your teachers can use WhatsApp, they can use Ramshala.</p><a class="lwlink" data-act="demo">Try the live demo ${ic('out',14)}</a></div>
+ <ol class="l2steps">${L2_STEPS.map(([t,d],i)=>`<li><span class="rno">0${i+1}</span><div><b>${t}</b><p>${d}</p></div></li>`).join('')}</ol></div></section>
+
+<section class="l2prom"><div class="lwc"><blockquote>Teachers confirm every mark. Parents see only their own child. Your centre's data stays on Indian servers and stays yours.</blockquote><p>The Ramshala promise · built by Theramify Technologies, Bengaluru</p></div></section>
+
 ${pricingSection()}
-<section id="faq"><div class="lwc lwfaq"><h2>Frequently asked questions</h2>${LW_FAQ.map(([q,a],i)=>`<details ${i===0?'open':''}><summary>${q}<span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><p>${a}</p></details>`).join('')}</div></section>
-<section class="lwgray"><div class="lwc lwcta"><h2>Start your 2-day free trial today</h2><p>Every feature, AI included. No card, no payment details — just a WhatsApp message.</p><div class="row" style="justify-content:center"><a class="lwbtn lg" href="${WA_TRIAL}" target="_blank" rel="noopener">${ic('wa',16)} Start free trial</a><button class="lwbtn lg ghost" data-act="demo">Open live demo</button></div></div></section>
+
+<section id="faq" class="l2faq"><div class="lwc l2faqg"><div><h2>Questions centres ask us</h2><p>Something else on your mind? <a href="https://wa.me/918073669684" target="_blank" rel="noopener">Ask us on WhatsApp</a></p></div>
+ <div>${LW_FAQ.map(([q,a],i)=>`<details ${i===0?'open':''}><summary>${q}<span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><p>${a}</p></details>`).join('')}</div></div></section>
+
+<section class="l2cta"><div class="lwc"><h2>Try it with your own centre for 2 days</h2><p>Every feature, AI included. No card and no payment details, just a WhatsApp message.</p><div class="row l2ctas"><a class="lwbtn lg" href="${WA_TRIAL}" target="_blank" rel="noopener">${ic('wa',16)} Start free trial</a><button class="lwbtn lg ghost" data-act="demo">Open live demo</button></div></div></section>
+
 <footer class="lwfoot"><div class="lwc"><div class="lwfgrid"><div>${brand()}<p>Tuition centre management with voice marks, fee receipts and WhatsApp for parents.</p></div>
  <div><h4>Product</h4><a data-act="scroll" data-to="features">Features</a><a data-act="scroll" data-to="pricing">Pricing</a><a data-act="demo">Live demo</a></div>
  <div><h4>Company</h4><a href="https://theramify.in" target="_blank" rel="noopener">Theramify Technologies</a><a href="https://wa.me/918073669684" target="_blank" rel="noopener">WhatsApp us</a></div>
