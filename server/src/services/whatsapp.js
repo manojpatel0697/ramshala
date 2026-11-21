@@ -16,10 +16,20 @@ export function inboundMessages(body) {
     const v = ch.value || {}; const pnid = v.metadata?.phone_number_id;
     for (const m of v.messages || []) {
       const text = m.type === 'text' ? m.text?.body : m.type === 'button' ? m.button?.text : m.type === 'interactive' ? (m.interactive?.button_reply?.title || m.interactive?.list_reply?.title) : null;
-      out.push({ phoneNumberId: pnid, from: m.from, id: m.id, text: text || '', type: m.type, name: v.contacts?.[0]?.profile?.name || '' });
+      out.push({ phoneNumberId: pnid, from: m.from, id: m.id, text: text || (m.type === 'image' ? m.image?.caption || '' : ''), type: m.type, mediaId: m.type === 'image' ? m.image?.id : undefined, name: v.contacts?.[0]?.profile?.name || '' });
     }
   }
   return out;
+}
+
+/** Download an image a parent sent (e.g. a payment screenshot). Max 5 MB. */
+export async function downloadMedia(centre, mediaId) {
+  if (config.waDryRun || !centre.wa_token_enc) return null;
+  const auth = { Authorization: `Bearer ${decrypt(centre.wa_token_enc)}` };
+  const meta = await (await fetch(`https://graph.facebook.com/${config.waGraphVersion}/${mediaId}`, { headers: auth })).json();
+  if (!meta.url || meta.file_size > 5e6) return null;
+  const r = await fetch(meta.url, { headers: auth });
+  return r.ok ? Buffer.from(await r.arrayBuffer()) : null;
 }
 
 /** Send a free-form text reply (allowed within 24 h of the parent's last message). */

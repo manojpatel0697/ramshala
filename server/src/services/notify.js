@@ -15,7 +15,8 @@ export const TEMPLATES = {
   notice: { name: 'ramshala_notice', body: 'Notice from {{1}}\n\n*{{2}}*\n{{3}}\n\nReply here if you have a question. Reply STOP to stop these messages.', example: ['Sunrise Tutorials', 'Holiday on Monday', 'The centre is closed on Monday. Classes resume on Tuesday.'] },
   absent: { name: 'ramshala_absent', body: 'Attendance update from {{1}}: {{2}} was marked absent for {{3}} on {{4}}. If this is a mistake, please reply to this message. Reply STOP to stop these messages.', example: ['Sunrise Tutorials', 'Rahul', '10th A Maths', '21 Nov'] },
   marks: { name: 'ramshala_marks', body: 'Marks update from {{1}}: {{2}} scored {{3}} in {{4}}. Reply 1 to see all recent marks. Reply STOP to stop these messages.', example: ['Sunrise Tutorials', 'Rahul', '18 / 20', 'Class Test (Maths)'] },
-  fee: { name: 'ramshala_fee_due', body: 'Fee reminder from {{1}}: {{2}} for {{3}} is pending, due on {{4}}. Please ignore this message if you have already paid. Reply STOP to stop these messages.', example: ['Sunrise Tutorials', '₹2,500', 'Rahul (Nov 2026)', '10 Nov'] },
+  fee: { name: 'ramshala_fee_due', body: 'Fee reminder from {{1}}: {{2}} for {{3}} is pending, due on {{4}}. {{5}} Please ignore this message if you have already paid. Reply STOP to stop these messages.', example: ['Sunrise Tutorials', '₹2,500', 'Rahul (Nov 2026)', '10 Nov', 'Pay by UPI here: https://ramshala.in/pay/abc123 and send the payment screenshot to this chat.'] },
+  receipt: { name: 'ramshala_receipt', body: 'Payment received by {{1}}: {{2}} for {{3}}. Receipt number {{4}}. Thank you!', example: ['Sunrise Tutorials', '₹2,500', 'Rahul (Nov 2026)', 'SR/26-27/0042'] },
 };
 const fill = (body, p) => body.replace(/\{\{(\d)\}\}/g, (_, i) => p[i - 1]);
 

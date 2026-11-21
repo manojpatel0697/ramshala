@@ -50,18 +50,25 @@ export function rowsFromLines(lines) {
   return { rows, max, testName };
 }
 
-/** Read a marks-sheet photo. Returns {rows, max, testName}. */
-export function readSheet(imageBytes) {
+/** Run one job with the reader, one photo at a time. */
+function withEngine(fn) {
   if (!ocrEnabled()) { const e = new Error('Photo reading is not switched on for this server.'); e.status = 501; throw e; }
-  const job = queue.then(async () => {
-    engine ||= await Ocr.create();
-    const upright = await sharp(imageBytes).rotate().toBuffer(); // phone EXIF orientation
-    const clean = await sharp(upright).rotate(await tiltOf(upright), { background: '#ffffff' }).grayscale().normalise().png().toBuffer();
-    const { data, info } = await sharp(clean).toColourspace('srgb').ensureAlpha(1).raw().toBuffer({ resolveWithObject: true }); // RGBA, as the reader expects
-    return rowsFromLines(linesFromBoxes((await engine.detect({ data, width: info.width, height: info.height })).texts));
-  });
+  const job = queue.then(async () => fn(engine ||= await Ocr.create()));
   queue = job.catch(() => {});
   return job;
+}
+const rgba = async img => { const { data, info } = await sharp(img).toColourspace('srgb').ensureAlpha(1).raw().toBuffer({ resolveWithObject: true }); return { data, width: info.width, height: info.height }; };
+
+/** All text in an image, line by line (used for payment screenshots). */
+export const readText = imageBytes => withEngine(async eng => linesFromBoxes((await eng.detect(await rgba(await sharp(imageBytes).rotate().toBuffer()))).texts).map(l => l.text).join('\n'));
+
+/** Read a marks-sheet photo. Returns {rows, max, testName}. */
+export function readSheet(imageBytes) {
+  return withEngine(async eng => {
+    const upright = await sharp(imageBytes).rotate().toBuffer(); // phone EXIF orientation
+    const clean = await sharp(upright).rotate(await tiltOf(upright), { background: '#ffffff' }).grayscale().normalise().png().toBuffer();
+    return rowsFromLines(linesFromBoxes((await eng.detect(await rgba(clean))).texts));
+  });
 }
 
 /** Build the same review structure the voice parser returns. */

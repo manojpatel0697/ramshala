@@ -10,6 +10,10 @@ import { hasFeature, subscription } from './plans.js';
 import { loadState } from './state.js';
 import { bumpUsage, usageCount } from './usage.js';
 import { sendText } from './whatsapp.js';
+import { ocrEnabled, readText } from './ocr.js';
+import { createClaim, inr, parseProof } from './payments.js';
+import { putFile } from './storage.js';
+import { sniffImage } from './filetype.js';
 
 const YES = new Set(['YES', 'Y', 'YA', 'YEAH', 'OK', 'OKAY', 'AGREE', 'HAAN', 'HAA', 'HA', 'HAN', 'JI', 'HOUDU', 'SARI', 'SARIYA']);
 const NO = new Set(['NO', 'N', 'NAHI', 'NAHIN', 'NA', 'ILLA', 'BEDA']);
@@ -34,6 +38,8 @@ export async function handleInbound(centre, phone, text, opt = {}) {
   // Answer to the consent request ("Reply YES to agree, or NO…"), in English, Hindi or Kannada.
   if (parent && !parent.consent && YES.has(keyword)) return consentKeyword(centre, parent, phone, text, true, opt);
   if (parent && !parent.consent && NO.has(keyword)) return consentKeyword(centre, parent, phone, text, false, opt);
+  // "Paid, UTR 432198765432" → payment for the owner to confirm.
+  if (parent && /(?<!\d)\d{12}(?!\d)/.test(text)) { const r = await handlePaymentProof(centre, phone, { text }, opt); if (r) return r; }
   const { brain } = await brainFor(centre, text);
   const aiOn = hasFeature(sub, 'parent_ai') && !sub.readOnly && (await usageCount(centre.id, 'parent_ai')) < sub.limits.parentAiChats;
 
@@ -103,5 +109,31 @@ async function consentKeyword(centre, parent, phone, text, grant, opt) {
     if (!opt.simulated) { try { const r = await sendText(centre, phone, reply); if (r.skipped) status = 'not_sent'; } catch (e) { status = 'failed'; logger.warn('whatsapp send failed', { centre: centre.id, err: e }); } }
     await db.query(`INSERT INTO messages(centre_id,parent_id,phone,direction,template,status,text,simulated) VALUES ($1,$2,$3,'out','consent_reply',$4,$5,$6)`, [centre.id, parent.id, phone, status, reply, !!opt.simulated]);
     return { inId: inMsg.id, text: reply, trace: [[grant ? `Consent given (${via})` : `No consent (${via}) → owner`, grant ? 'or' : 'yl']], handover: !grant, status };
+  });
+}
+
+/**
+ * A parent sends a payment screenshot (or a message with the 12-digit UPI reference): read it on our server,
+ * queue it for the owner to confirm, and tell the parent. Returns null if it isn't a payment from a known parent.
+ */
+export async function handlePaymentProof(centre, phone, { bytes = null, text = '' }, opt = {}) {
+  const parent = await one('SELECT * FROM parents WHERE centre_id=$1 AND whatsapp_no=$2', [centre.id, phone]);
+  if (!parent) return null;
+  let read = text;
+  if (bytes && ocrEnabled()) { try { read += '\n' + await readText(bytes); } catch (e) { logger.warn('screenshot read failed', { err: e }); } }
+  const { amount, ref } = parseProof(read);
+  if (!bytes && !ref) return null;
+  const dup = ref && await one(`SELECT 1 FROM payment_claims WHERE centre_id=$1 AND ref=$2 AND status<>'rejected' UNION SELECT 1 FROM payments WHERE centre_id=$1 AND txn_ref=$2`, [centre.id, ref]);
+  const type = bytes && sniffImage(bytes);
+  const key = type && !dup ? await putFile(`payproof/${centre.id}/${Date.now()}.${type === 'image/png' ? 'png' : 'jpg'}`, bytes, type) : '';
+  return tx(async db => {
+    if (!dup) await createClaim(db, centre.id, parent.id, { amount, ref, source: bytes ? 'screenshot' : 'message', file_key: key });
+    const reply = dup ? `We already have this payment${ref ? ` (UPI ref ${ref})` : ''}. ${centre.name} will send the receipt here once it is confirmed.`
+      : `Thank you! We have sent your payment${amount ? ` of ${inr(amount)}` : ''}${ref ? ` (UPI ref ${ref})` : ''} to ${centre.name} to confirm. You will get the receipt here.`;
+    const inMsg = (await db.query(`INSERT INTO messages(centre_id,parent_id,phone,direction,status,text,wa_message_id,simulated) VALUES ($1,$2,$3,'in','received',$4,$5,$6) RETURNING id`, [centre.id, parent.id, phone, text || '[payment screenshot]', opt.waMessageId || null, !!opt.simulated])).rows[0];
+    let status = opt.simulated ? 'simulated' : 'sent';
+    if (!opt.simulated) { try { const r = await sendText(centre, phone, reply); if (r.skipped) status = 'not_sent'; } catch (e) { status = 'failed'; logger.warn('whatsapp send failed', { centre: centre.id, err: e }); } }
+    await db.query(`INSERT INTO messages(centre_id,parent_id,phone,direction,template,status,text,trace,simulated) VALUES ($1,$2,$3,'out','payment_reply',$4,$5,$6,$7)`, [centre.id, parent.id, phone, status, reply, JSON.stringify([['Payment proof → owner confirms', 'bl']]), !!opt.simulated]);
+    return { inId: inMsg.id, text: reply, trace: [['Payment proof → owner confirms', 'bl']], handover: false, status };
   });
 }

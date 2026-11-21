@@ -3,13 +3,15 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { tx } from '../../db.js';
 import { bad, notFound, parse } from '../../http.js';
-import { MON, fyLabel, todayISO, pad } from '../../services/dates.js';
+import { MON, todayISO, pad } from '../../services/dates.js';
+import { payLink, recordPayment } from '../../services/payments.js';
+import { getFile } from '../../services/storage.js';
 import { syncAutoDocs } from '../../services/knowledge.js';
 import { CYCLES, CYCLE_LABEL } from '../../services/fees.js';
 import { W, uuid, date, inr, log, needClass } from './_shared.js';
 import { fd } from '../../services/dates.js';
 import { alertSummary, consentingParents, sendAlerts } from '../../services/notify.js';
-import { many, q } from '../../db.js';
+import { many, one, q } from '../../db.js';
 
 const r = Router();
 
@@ -45,21 +47,7 @@ r.post('/fees/generate', ...W, async (req, res) => {
 
 r.post('/payments', ...W, async (req, res) => {
   const b = parse(z.object({ due_id: uuid, amount: z.number().int().positive().optional(), method: z.enum(['Cash', 'UPI', 'Bank transfer', 'Cheque', 'Card']).default('Cash'), txn_ref: z.string().max(60).default(''), paid_at: date.optional() }), req.body);
-  const cid = req.user.centre_id;
-  const p = await tx(async db => {
-    const d = (await db.query('SELECT d.*, s.name AS sname FROM fee_dues d JOIN students s ON s.id=d.student_id WHERE d.id=$1 AND d.centre_id=$2 FOR UPDATE OF d', [b.due_id, cid])).rows[0];
-    if (!d) throw notFound();
-    const paid = (await db.query('SELECT COALESCE(sum(amount),0)::int AS n FROM payments WHERE due_id=$1', [d.id])).rows[0].n;
-    const balance = d.amount - paid; const amt = b.amount ?? balance;
-    if (!(amt > 0) || amt > balance) throw bad(`Enter an amount between 1 and ${balance}`);
-    const paidAt = b.paid_at || todayISO(); if (paidAt > todayISO()) throw bad('Payment date cannot be in the future');
-    const c = (await db.query('UPDATE centres SET receipt_seq=receipt_seq+1 WHERE id=$1 RETURNING receipt_prefix, receipt_seq', [cid])).rows[0];
-    const receipt = `${c.receipt_prefix}/${fyLabel(paidAt)}/${String(c.receipt_seq).padStart(4, '0')}`;
-    const x = (await db.query('INSERT INTO payments(centre_id,due_id,amount,method,txn_ref,paid_at,receipt_no,received_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, receipt_no', [cid, d.id, amt, b.method, b.txn_ref.trim(), paidAt, receipt, req.user.id])).rows[0];
-    await log(db, req, `fee.paid — ${d.sname} ${inr(amt)} (${b.method}), receipt ${receipt}`, 'fees');
-    return x;
-  });
-  res.status(201).json(p);
+  res.status(201).json(await tx(db => recordPayment(db, req.user.centre_id, req.user.id, b)));
 });
 
 /* WhatsApp fee reminders to parents of students with a balance (at most one per fee every 3 days). */
@@ -73,11 +61,45 @@ r.post('/fees/remind', ...W, async (req, res) => {
   const open = dues.filter(d => d.balance > 0);
   const ps = await consentingParents(cid, [...new Set(open.map(d => d.student_id))]);
   const items = [];
-  for (const d of open) for (const p of ps.filter(x => x.student_id === d.student_id)) items.push({ ...p, params: [req.centre.name, inr(d.balance), `${d.name.split(' ')[0]} (${d.period})`, fd(d.due_date)] });
+  const upi = !!req.centre.upi_id; const links = {};
+  if (upi) for (const d of open) links[d.id] = await tx(db => payLink(db, d.id));
+  for (const d of open) for (const p of ps.filter(x => x.student_id === d.student_id)) items.push({ ...p, params: [req.centre.name, inr(d.balance), `${d.name.split(' ')[0]} (${d.period})`, fd(d.due_date), upi ? `Pay by UPI here: ${links[d.id]} and send the payment screenshot to this chat.` : 'Please pay at the centre office.'] });
   const alerts = await sendAlerts(req.centre, 'fee', items);
   if (alerts.sent) await q('UPDATE fee_dues SET reminded_at=$2 WHERE id = ANY($1)', [open.map(d => d.id), today]);
   await log({ query: q }, req, `Fee reminders: ${alerts.sent} sent for ${open.length} pending fees`, 'fees');
   res.json({ pending: open.length, alerts, alertText: alertSummary(alerts) || (open.length ? 'No parent with WhatsApp consent for these fees' : 'No pending fees to remind (reminders repeat at most every 3 days)') });
+});
+
+/* Pay link for one fee (owner can copy it and send it themselves). */
+r.post('/fees/:id/paylink', ...W, async (req, res) => {
+  if (!req.centre.upi_id) throw bad('Add your UPI ID in Settings first');
+  const d = await one('SELECT id FROM fee_dues WHERE id=$1 AND centre_id=$2', [req.params.id, req.user.centre_id]); if (!d) throw notFound();
+  res.json({ url: await tx(db => payLink(db, d.id)) });
+});
+
+/* Payments parents say they made (screenshot, pay page or message): the owner confirms or rejects each one. */
+r.post('/payments/claims/:id/confirm', ...W, async (req, res) => {
+  const b = parse(z.object({ due_id: uuid.optional(), amount: z.number().int().positive().optional(), ref: z.string().max(60).optional() }), req.body || {});
+  const c = await one(`SELECT * FROM payment_claims WHERE id=$1 AND centre_id=$2 AND status='pending'`, [req.params.id, req.user.centre_id]); if (!c) throw notFound();
+  const dueId = b.due_id || c.due_id; if (!dueId) throw bad('Pick which fee this payment is for');
+  const p = await tx(async db => {
+    const x = await recordPayment(db, c.centre_id, req.user.id, { due_id: dueId, amount: b.amount ?? c.amount ?? undefined, method: 'UPI', txn_ref: b.ref ?? c.ref });
+    await db.query(`UPDATE payment_claims SET status='confirmed', payment_id=$2, due_id=$3 WHERE id=$1`, [c.id, x.id, dueId]);
+    return x;
+  });
+  // Receipt to the parent on WhatsApp.
+  const alerts = c.parent_id ? await sendAlerts(req.centre, 'receipt', [{ parent_id: c.parent_id, phone: (await one('SELECT whatsapp_no FROM parents WHERE id=$1', [c.parent_id])).whatsapp_no, params: [req.centre.name, inr(p.amount), `${p.student.split(' ')[0]} (${p.period})`, p.receipt_no] }]) : null;
+  res.json({ ...p, alertText: alertSummary(alerts) });
+});
+r.post('/payments/claims/:id/reject', ...W, async (req, res) => {
+  const c = await one(`UPDATE payment_claims SET status='rejected' WHERE id=$1 AND centre_id=$2 AND status='pending' RETURNING id`, [req.params.id, req.user.centre_id]); if (!c) throw notFound();
+  await log({ query: q }, req, 'Rejected a payment claim (payment not found in the bank)', 'fees');
+  res.json({ ok: true });
+});
+r.get('/payments/claims/:id/image', ...W.slice(0, 1), async (req, res) => {
+  const c = await one(`SELECT file_key FROM payment_claims WHERE id=$1 AND centre_id=$2`, [req.params.id, req.user.centre_id]); if (!c || !c.file_key) throw notFound();
+  const f = await getFile(c.file_key);
+  res.set('Content-Type', 'image/jpeg').set('Cache-Control', 'private, max-age=300').send(f.body);
 });
 
 export default r;

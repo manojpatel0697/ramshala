@@ -5,8 +5,8 @@ import { Router } from 'express';
 import { config } from '../config.js';
 import { one } from '../db.js';
 import { normPhone } from '../http.js';
-import { handleInbound } from '../services/conversation.js';
-import { inboundMessages, verifySignature } from '../services/whatsapp.js';
+import { handleInbound, handlePaymentProof } from '../services/conversation.js';
+import { downloadMedia, inboundMessages, verifySignature } from '../services/whatsapp.js';
 
 const r = Router();
 
@@ -20,12 +20,14 @@ r.post('/whatsapp/webhook', async (req, res) => {
   res.sendStatus(200); // acknowledge fast; Meta retries on slow responses
   for (const m of inboundMessages(req.body)) {
     try {
-      if (!m.text) continue;
+      if (!m.text && !m.mediaId) continue;
       const centre = await one('SELECT * FROM centres WHERE wa_phone_number_id=$1', [m.phoneNumberId]);
       const phone = normPhone(m.from);
       if (!centre || !phone) continue;
       if (await one('SELECT 1 FROM messages WHERE wa_message_id=$1', [m.id])) continue; // duplicate delivery
-      await handleInbound(centre, phone, m.text.slice(0, 1000), { waMessageId: m.id, profileName: m.name });
+      // A photo from a parent is treated as a payment screenshot.
+      if (m.mediaId && await handlePaymentProof(centre, phone, { bytes: await downloadMedia(centre, m.mediaId), text: m.text.slice(0, 1000) }, { waMessageId: m.id })) continue;
+      if (m.text) await handleInbound(centre, phone, m.text.slice(0, 1000), { waMessageId: m.id, profileName: m.name });
     } catch (e) { logger.error('whatsapp inbound failed', { err: e }); }
   }
 });

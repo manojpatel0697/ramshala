@@ -108,6 +108,9 @@ const LIVE_ACT={
  addnotice:()=>{const t=val('nt').trim(),x=val('nx').trim();if(!t||!x)return toast('Add a title and message');const send=!!(document.getElementById('nsend')||{}).checked;run(()=>api('/notices',{body:{title:t,text:x,target:val('ng'),send}}),r=>'Notice posted'+(r.alertText?' · '+r.alertText:' — parents can ask for it on WhatsApp'))},
  askall:()=>run(()=>api('/parents/ask-consent',{body:{}}),r=>r.alertText),
  askone:a=>run(()=>api('/parents/ask-consent',{body:{ids:[a.dataset.id]}}),r=>r.alertText),
+ paylink:a=>run(()=>api(`/fees/${a.dataset.id}/paylink`,{body:{}}),r=>{copyText(r.url);return'Pay link copied: '+r.url}),
+ claimok:a=>{const id=a.dataset.id;const amt=+val('cla-'+id);const due=val('cld-'+id);run(()=>api(`/payments/claims/${id}/confirm`,{body:{...(amt>0?{amount:amt}:{}),...(due?{due_id:due}:{})}}),r=>`Receipt ${r.receipt_no} created`+(r.alertText?' · '+r.alertText:''))},
+ claimno:a=>run(()=>api(`/payments/claims/${a.dataset.id}/reject`,{body:{}}),'Marked as not received'),
  feeremind:()=>run(()=>api('/fees/remind',{body:{}}),r=>r.alertText),
  lvalerts:()=>run(()=>api('/centre',{method:'PATCH',body:{alert_absent:!!document.getElementById('alA').checked,alert_marks:!!document.getElementById('alM').checked}}),'Alert settings saved'),
  lvtpl:()=>run(()=>api('/centre/whatsapp/templates',{body:{}}),r=>'Sent to Meta for approval: '+r.templates.map(x=>x.name.replace('ramshala_','')+' '+String(x.status).toLowerCase()).join(', ')),
@@ -128,7 +131,7 @@ const LIVE_ACT={
  lvcldel:a=>{const c=S.classes.find(x=>x.id===a.dataset.id);if(U.confirmCl!==c.id){U.confirmCl=c.id;setTimeout(()=>{U.confirmCl=null},4000);return toast(`Tap Remove again to remove ${c.label}`)}U.confirmCl=null;run(()=>api('/classes/'+c.id,{method:'DELETE'}),c.label+' removed')},
  lvdone:a=>{const s=stu(a.dataset.id);run(()=>api('/students/'+s.id,{method:'PATCH',body:{status:'completed'}}),`${s.name} marked completed — download the certificate`)},
  pdfcert:a=>pdfCertificate(a.dataset.id),
- lvcentre:()=>run(()=>api('/centre',{method:'PATCH',body:{name:val('cen').trim(),city:val('cec').trim(),address:val('cea').trim(),phone:val('cep').trim(),receipt_prefix:val('cer').trim().toUpperCase(),kind:val('cek')}}),'Centre details saved'),
+ lvcentre:()=>run(()=>api('/centre',{method:'PATCH',body:{name:val('cen').trim(),city:val('cec').trim(),address:val('cea').trim(),phone:val('cep').trim(),receipt_prefix:val('cer').trim().toUpperCase(),kind:val('cek'),upi_id:val('ceu').trim(),upi_name:val('cun').trim()}}),'Centre details saved'),
  lvwa:()=>{const id=val('wpn').trim(),tk=val('wtk').trim();if(id&&!tk&&!CEN().wa_connected)return toast('Enter the access token too');run(()=>api('/centre/whatsapp',{method:'PUT',body:{phone_number_id:id,token:tk,...(val('wwb').trim()?{waba_id:val('wwb').trim()}:{})}}),id?'WhatsApp number saved':'WhatsApp disconnected')},
  vparse:async()=>{const t=val('vt').trim();if(!t)return toast('Type what you said');try{const r=await api('/voice/parse',{body:{text:t}});r.batch=r.batch_id?batch(r.batch_id):null;U.voice=r;render()}catch(e){toast(e.message)}},
  oread:async()=>{if(!U.ocrFile)return toast('Upload a photo first');const fd2=new FormData();fd2.append('batch_id',U.ocrBatch);fd2.append('photo',U.ocrFile);U.ocrBusy=true;render();

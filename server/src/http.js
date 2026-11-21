@@ -28,3 +28,6 @@ export const fmtPhone = d => (d && d.length === 10 ? `${d.slice(0, 5)} ${d.slice
 export async function audit(db, centreId, userId, text, entity = '', actor = '') {
   await db.query('INSERT INTO audit_log(centre_id,user_id,actor,entity,text) VALUES ($1,$2,$3,$4,$5)', [centreId, userId || null, actor || (userId ? '' : 'system'), entity, text]);
 }
+
+/** Escape text for HTML. */
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

@@ -54,7 +54,7 @@ export async function loadState(centre, user) {
   const usage = Object.fromEntries((await many('SELECT kind, count FROM ai_usage WHERE centre_id=$1 AND month=$2', [cid, monthKey()])).map(x => [x.kind, x.count]));
   const S = {
     live: true, demo: false, seq: 0,
-    centres: [{ id: cid, kind: centre.kind, name: centre.name, city: centre.city, address: centre.address, phone: centre.phone, plan: centre.plan, has_logo: !!centre.logo_key, wa_connected: !!centre.wa_phone_number_id, wa_waba: !!centre.wa_waba_id, alert_absent: centre.alert_absent !== false, alert_marks: centre.alert_marks !== false, receipt_prefix: centre.receipt_prefix }],
+    centres: [{ id: cid, kind: centre.kind, name: centre.name, city: centre.city, address: centre.address, phone: centre.phone, plan: centre.plan, has_logo: !!centre.logo_key, wa_connected: !!centre.wa_phone_number_id, wa_waba: !!centre.wa_waba_id, alert_absent: centre.alert_absent !== false, alert_marks: centre.alert_marks !== false, upi_id: owner ? centre.upi_id || '' : '', upi_name: owner ? centre.upi_name || '' : '', receipt_prefix: centre.receipt_prefix }],
     sub: { plan: sub.status === 'trial' ? 'growth' : sub.plan, chosen: sub.plan, status: sub.status, started: sub.started, daysLeft: sub.daysLeft, paidUntil: sub.paidUntil, readOnly: sub.readOnly, features: sub.limits.features, limits: limitsJSON(sub.limits), usage },
     users: users.map(u => ({ ...u, phone: owner ? fmtPhone(u.phone) : '' })),
     classes, batches, students, exams, marks, attendance, notices,
@@ -63,7 +63,7 @@ export async function loadState(centre, user) {
   };
   if (!owner) return S;
 
-  const [parents, sp, consents, plans, dues, pays, leads, docs, chunks] = await Promise.all([
+  const [parents, sp, consents, plans, dues, pays, leads, docs, chunks, claims] = await Promise.all([
     many('SELECT id, name, whatsapp_no, language, consent_status, consent_asks, consent_asked_at FROM parents WHERE centre_id=$1', [cid]),
     many('SELECT sp.student_id, sp.parent_id, sp.relation FROM student_parents sp JOIN students s ON s.id=sp.student_id WHERE s.centre_id=$1', [cid]),
     many('SELECT id, parent_id, granted_at, revoked_at, channel FROM consents WHERE centre_id=$1', [cid]),
@@ -73,12 +73,13 @@ export async function loadState(centre, user) {
     many('SELECT id, name, whatsapp_no, course, stage, next_followup FROM leads WHERE centre_id=$1 ORDER BY created_at DESC', [cid]),
     many('SELECT id, title, text, uploaded_by, created_at FROM knowledge_docs WHERE centre_id=$1 ORDER BY created_at', [cid]),
     many('SELECT id, doc_id, text FROM knowledge_chunks WHERE centre_id=$1 ORDER BY doc_id, idx', [cid]),
+    many(`SELECT id, parent_id, due_id, amount, ref, source, (file_key<>'') AS has_image, created_at FROM payment_claims WHERE centre_id=$1 AND status='pending' ORDER BY created_at`, [cid]),
   ]);
   Object.assign(S, {
     parents: parents.map(p => ({ ...p, whatsapp_no: fmtPhone(p.whatsapp_no) })),
     student_parents: sp, consents, fee_plans: plans, fee_dues: dues, payments: pays,
     leads: leads.map(l => ({ ...l, whatsapp_no: fmtPhone(l.whatsapp_no), next_followup: l.next_followup || '' })),
-    knowledge_docs: docs, knowledge_chunks: chunks,
+    knowledge_docs: docs, knowledge_chunks: chunks, pay_claims: claims,
   });
   if (!user) return S; // AI snapshot: no chat history or audit needed
 

@@ -1,4 +1,5 @@
 // Express app: security headers, JSON API under /api, and the web app (public/) for everything else.
+import payRoutes from './routes/pay.js';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { existsSync, readFileSync } from 'node:fs';
@@ -67,6 +68,7 @@ export function createApp() {
     next(new HttpError(403, 'Cross-site request refused'));
   });
 
+  app.use(payRoutes); // public UPI pay page /pay/<token>
   app.use('/api', loadSession);
   app.use('/api', waRoutes);
   app.use('/api/admin', adminRoutes);

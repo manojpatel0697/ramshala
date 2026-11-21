@@ -118,7 +118,7 @@ test('alerts stop at the monthly limit and can be switched off', async () => {
 test('alert templates are submitted to Meta; replies inside 24 h use free text', async () => {
   const { o, s } = await centreOn('plus');
   const r = (await o.post('/centre/whatsapp/templates', {})).body;
-  assert.deepEqual(r.templates.map(x => x.name).sort(), ['ramshala_absent', 'ramshala_consent', 'ramshala_fee_due', 'ramshala_marks', 'ramshala_notice']);
+  assert.deepEqual(r.templates.map(x => x.name).sort(), ['ramshala_absent', 'ramshala_consent', 'ramshala_fee_due', 'ramshala_marks', 'ramshala_notice', 'ramshala_receipt']);
   // Mrs Rao messaged the centre an hour ago → her alert goes as free text in the open window.
   const p = (await o.get('/state')).body.parents.find(x => x.name === 'Mrs Rao');
   await app.q(`INSERT INTO messages(centre_id,parent_id,phone,direction,status,text,created_at) VALUES ($1,$2,$3,'in','received','hi',now() - interval '1 hour')`, [s.centres[0].id, p.id, p.whatsapp_no.replace(/\D/g, '')]);
