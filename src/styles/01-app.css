@@ -184,3 +184,8 @@ footer.af a{color:var(--pri)}
 .rc h3{font-size:17px}
 .rc ul{list-style:none;font-size:13px;color:var(--text);display:flex;flex-direction:column;gap:5px}
 .rc ul li{display:flex;gap:7px}.rc ul li:before{content:"✓";color:var(--pri);font-weight:800}
+/* Plan limits & alert settings */
+.ck{display:flex;gap:8px;align-items:flex-start;font-weight:400;color:var(--text);margin-top:8px;cursor:pointer}
+.ck input{width:auto;margin-top:3px}
+.meter{height:6px;border-radius:4px;background:var(--border);margin-top:4px;overflow:hidden;max-width:220px}
+.meter i{display:block;height:100%;border-radius:4px}

@@ -24,10 +24,10 @@ r.get('/centres', async (_req, res) => {
 });
 
 r.patch('/centres/:id', async (req, res) => {
-  const b = parse(z.object({ plan: z.enum(['starter', 'plus', 'growth', 'pro']).optional(), sub_status: z.enum(['trial', 'active', 'expired', 'cancelled']).optional(), paid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), trial_started_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }), req.body);
+  const b = parse(z.object({ plan: z.enum(['starter', 'plus', 'growth', 'pro']).optional(), sub_status: z.enum(['trial', 'active', 'expired', 'cancelled']).optional(), paid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), trial_started_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), addons: z.object({ students: z.number().int().min(0).max(5000), parent_ai: z.number().int().min(0).max(100000), alerts: z.number().int().min(0).max(100000), branches: z.number().int().min(0).max(20) }).partial().optional() }), req.body);
   const c = await one('SELECT * FROM centres WHERE id=$1', [req.params.id]); if (!c) throw notFound();
-  await q(`UPDATE centres SET plan=COALESCE($2,plan), sub_status=COALESCE($3,sub_status), paid_until=CASE WHEN $5 THEN $4::date ELSE paid_until END, trial_started_at=COALESCE($6::date,trial_started_at) WHERE id=$1`,
-    [c.id, b.plan || null, b.sub_status || null, b.paid_until ?? null, 'paid_until' in b, b.trial_started_at || null]);
+  await q(`UPDATE centres SET plan=COALESCE($2,plan), sub_status=COALESCE($3,sub_status), paid_until=CASE WHEN $5 THEN $4::date ELSE paid_until END, trial_started_at=COALESCE($6::date,trial_started_at), addons=COALESCE($7::jsonb,addons) WHERE id=$1`,
+    [c.id, b.plan || null, b.sub_status || null, b.paid_until ?? null, 'paid_until' in b, b.trial_started_at || null, b.addons ? JSON.stringify(b.addons) : null]);
   await audit({ query: q }, c.id, null, `Subscription updated by Theramify: ${JSON.stringify(b)}`, 'centre', 'theramify');
   res.json(subscription(await one('SELECT * FROM centres WHERE id=$1', [c.id])));
 });

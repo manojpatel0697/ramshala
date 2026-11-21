@@ -2,10 +2,13 @@
 import { z } from 'zod';
 import { one } from '../../db.js';
 import { requireOwner, requireWritable } from '../../auth.js';
-import { audit, bad, notFound } from '../../http.js';
+import { audit, bad, notFound, HttpError } from '../../http.js';
+import { hasFeature, planWith } from '../../services/plans.js';
 
 /** Owner-only, and blocked once the trial/plan has ended. */
 export const W = [requireOwner, requireWritable];
+/** Block a request unless the centre's plan includes the feature (402 → the app shows an upgrade message). */
+export const needFeature = (f, label) => (req, _res, next) => (hasFeature(req.sub, f) ? next() : next(new HttpError(402, `${label} is on the ${planWith(f)} plan and above. Message Theramify on WhatsApp to move up a plan.`, 'plan')));
 export const uuid = z.string().uuid();
 export const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'use YYYY-MM-DD');
 export const inr = n => '₹' + Number(n).toLocaleString('en-IN');

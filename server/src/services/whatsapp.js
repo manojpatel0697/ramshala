@@ -36,3 +36,38 @@ export async function sendText(centre, toDigits, text) {
   if (!r.ok) throw new Error(`WhatsApp send failed (${r.status}): ${j.error?.message || 'unknown error'}`);
   return { id: j.messages?.[0]?.id };
 }
+
+/** WhatsApp only allows plain text inside a template parameter: no new lines, tabs or long runs of spaces. */
+const cleanParam = t => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 900) || '-';
+
+/** Send a Meta-approved template (needed outside the 24 h window; billed by Meta to the centre's WhatsApp account). */
+export async function sendTemplate(centre, toDigits, name, params, lang = 'en') {
+  if (!centre.wa_phone_number_id || !centre.wa_token_enc) return { skipped: 'not_connected' };
+  const to = toDigits.length === 10 ? '91' + toDigits : toDigits;
+  if (config.waDryRun) return { dryRun: true, to, template: name };
+  const r = await fetch(`https://graph.facebook.com/${config.waGraphVersion}/${centre.wa_phone_number_id}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${decrypt(centre.wa_token_enc)}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name, language: { code: lang }, components: [{ type: 'body', parameters: params.map(t => ({ type: 'text', text: cleanParam(t) })) }] } }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`WhatsApp template ${name} failed (${r.status}): ${j.error?.message || 'unknown error'}`);
+  return { id: j.messages?.[0]?.id };
+}
+
+/** Ask Meta to approve Ramshala's alert templates on the centre's WhatsApp Business Account. */
+export async function createTemplates(centre, templates) {
+  if (!centre.wa_waba_id || !centre.wa_token_enc) return templates.map(t => ({ name: t.name, status: 'not_connected' }));
+  if (config.waDryRun) return templates.map(t => ({ name: t.name, status: 'dry_run' }));
+  const out = [];
+  for (const t of templates) {
+    const r = await fetch(`https://graph.facebook.com/${config.waGraphVersion}/${centre.wa_waba_id}/message_templates`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${decrypt(centre.wa_token_enc)}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: t.name, language: 'en', category: 'UTILITY', components: [{ type: 'BODY', text: t.body, example: { body_text: [t.example] } }] }),
+    });
+    const j = await r.json().catch(() => ({}));
+    out.push({ name: t.name, status: r.ok ? (j.status || 'PENDING') : /already exists|duplicate/i.test(j.error?.error_user_msg || j.error?.message || '') ? 'EXISTS' : 'FAILED', error: r.ok ? undefined : j.error?.error_user_msg || j.error?.message });
+  }
+  return out;
+}

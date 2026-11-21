@@ -43,9 +43,9 @@ const ACT={
   log(S,'u1',`fee.paid — ${stu(d.student_id).name} ${inr(amt)} (${p.method}), receipt ${p.receipt_no}`,'fees');U.paying=null;U.receipt=p.id;save();render()},
  rcpt:a=>{U.receipt=a.dataset.id;U.open=null;render()},
  pdfrcpt:a=>pdfReceipt(a.dataset.id),pdfsheet:a=>pdfFeeSheet(a.dataset.k),csv:()=>csvFees(),
- pdfrc:a=>{const b=batch(a.dataset.id);pdfReportCards(studentsOf(b),`Report cards ${b.cls} ${fd(T)}.pdf`)},
- pdfrc1:a=>{const s=stu(a.dataset.id);pdfReportCards([s],`Report card ${s.name}.pdf`)},
- pdfatt:()=>pdfAttendance(U.attBatch),
+ pdfrc:a=>{if(!can('reports'))return toast(upMsg('reports','Report cards'));const b=batch(a.dataset.id);pdfReportCards(studentsOf(b),`Report cards ${b.cls} ${fd(T)}.pdf`)},
+ pdfrc1:a=>{if(!can('reports'))return toast(upMsg('reports','Report cards'));const s=stu(a.dataset.id);pdfReportCards([s],`Report card ${s.name}.pdf`)},
+ pdfatt:()=>can('reports')?pdfAttendance(U.attBatch):toast(upMsg('reports','Monthly attendance registers')),
  addexam:()=>{const n=val('xn').trim(),d=val('xd'),m=+val('xm');if(!n||!d||!(m>0))return toast('Enter test name, date and max marks');if(d<T)return toast('Pick today or a future date');const b=batch(val('xb'));S.exams.push({id:'e'+(++S.seq),batch_id:b.id,name:n,subject:b.subject,max_marks:m,date:d});log(S,'u1',`Scheduled ${n} for ${bLabel(b)} on ${fd(d)}`,'exams');save();toast('Test scheduled')},
  delexam:a=>{S.exams=S.exams.filter(e=>e.id!==a.dataset.id);save();render()},
  addnotice:()=>{const t=val('nt').trim(),x=val('nx').trim();if(!t||!x)return toast('Add a title and message');(S.notices=S.notices||[]).push({id:'n'+(++S.seq),title:t,text:x,target:val('ng'),date:T,by:'u1'});log(S,'u1',`Posted notice "${t}"`,'notices');save();toast('Notice posted — parents can ask for it on WhatsApp')},
@@ -105,7 +105,10 @@ const LIVE_ACT={
  hreply:a=>{const t=val('hv-'+a.dataset.id).trim();if(!t)return toast('Type a reply');run(()=>api(`/messages/${a.dataset.id}/reply`,{body:{text:t}}),r=>r.warn||(r.status==='simulated'?'Reply saved (test chat — not sent)':'Reply sent on WhatsApp'))},
  addexam:()=>{const n=val('xn').trim(),d=val('xd'),m=+val('xm');if(!n||!d||!(m>0))return toast('Enter test name, date and max marks');run(()=>api('/exams',{body:{batch_id:val('xb'),name:n,date:d,max_marks:m}}),'Test scheduled')},
  delexam:a=>run(()=>api('/exams/'+a.dataset.id,{method:'DELETE'}),'Test removed'),
- addnotice:()=>{const t=val('nt').trim(),x=val('nx').trim();if(!t||!x)return toast('Add a title and message');run(()=>api('/notices',{body:{title:t,text:x,target:val('ng')}}),'Notice posted — parents can ask for it on WhatsApp')},
+ addnotice:()=>{const t=val('nt').trim(),x=val('nx').trim();if(!t||!x)return toast('Add a title and message');const send=!!(document.getElementById('nsend')||{}).checked;run(()=>api('/notices',{body:{title:t,text:x,target:val('ng'),send}}),r=>'Notice posted'+(r.alertText?' · '+r.alertText:' — parents can ask for it on WhatsApp'))},
+ feeremind:()=>run(()=>api('/fees/remind',{body:{}}),r=>r.alertText),
+ lvalerts:()=>run(()=>api('/centre',{method:'PATCH',body:{alert_absent:!!document.getElementById('alA').checked,alert_marks:!!document.getElementById('alM').checked}}),'Alert settings saved'),
+ lvtpl:()=>run(()=>api('/centre/whatsapp/templates',{body:{}}),r=>'Sent to Meta for approval: '+r.templates.map(x=>x.name.replace('ramshala_','')+' '+String(x.status).toLowerCase()).join(', ')),
  delnotice:a=>run(()=>api('/notices/'+a.dataset.id,{method:'DELETE'}),'Notice removed'),
  addteacher:()=>{const n=val('tn').trim(),ph=val('tp').trim();if(!n||!ph)return toast('Enter name and 10-digit phone');run(()=>api('/teachers',{body:{name:n,phone:ph}}),r=>{U.tempPw={name:n,login:r.login,pw:r.tempPassword};return n+' added'})},
  lvtreset:a=>{const t=S.users.find(u=>u.id===a.dataset.id);run(()=>api(`/teachers/${t.id}/reset-password`,{body:{}}),r=>{U.tempPw={name:t.name,login:r.login,pw:r.tempPassword};return'New temporary password created'})},
@@ -124,13 +127,13 @@ const LIVE_ACT={
  lvdone:a=>{const s=stu(a.dataset.id);run(()=>api('/students/'+s.id,{method:'PATCH',body:{status:'completed'}}),`${s.name} marked completed — download the certificate`)},
  pdfcert:a=>pdfCertificate(a.dataset.id),
  lvcentre:()=>run(()=>api('/centre',{method:'PATCH',body:{name:val('cen').trim(),city:val('cec').trim(),address:val('cea').trim(),phone:val('cep').trim(),receipt_prefix:val('cer').trim().toUpperCase(),kind:val('cek')}}),'Centre details saved'),
- lvwa:()=>{const id=val('wpn').trim(),tk=val('wtk').trim();if(id&&!tk&&!CEN().wa_connected)return toast('Enter the access token too');run(()=>api('/centre/whatsapp',{method:'PUT',body:{phone_number_id:id,token:tk}}),id?'WhatsApp number saved':'WhatsApp disconnected')},
+ lvwa:()=>{const id=val('wpn').trim(),tk=val('wtk').trim();if(id&&!tk&&!CEN().wa_connected)return toast('Enter the access token too');run(()=>api('/centre/whatsapp',{method:'PUT',body:{phone_number_id:id,token:tk,...(val('wwb').trim()?{waba_id:val('wwb').trim()}:{})}}),id?'WhatsApp number saved':'WhatsApp disconnected')},
  vparse:async()=>{const t=val('vt').trim();if(!t)return toast('Type what you said');try{const r=await api('/voice/parse',{body:{text:t}});r.batch=r.batch_id?batch(r.batch_id):null;U.voice=r;render()}catch(e){toast(e.message)}},
  oread:async()=>{if(!U.ocrFile)return toast('Upload a photo first');const fd2=new FormData();fd2.append('batch_id',U.ocrBatch);fd2.append('photo',U.ocrFile);U.ocrBusy=true;render();
   try{const r=await api('/ocr',{form:fd2});r.batch=batch(r.batch_id);U.ocr=r}catch(e){toast(e.message)}U.ocrBusy=false;render()},
  rconfirm:a=>{const k=a.dataset.k;const d=U[k];if(!d||!d.batch)return;
-  run(()=>api('/marks/commit',{body:{batch_id:d.batch.id,name:d.name||'Class Test',max:d.max||null,rows:d.rows.map(r=>({kind:r.kind,sid:r.sid,score:r.kind==='mark'?+r.score:null})),hasAbsent:!!d.hasAbsent,source:k==='ocr'?'ocr':'voice',raw:d.raw||''}}),()=>{U[k]=null;if(k==='ocr'){U.ocrImg=null;U.ocrFile=null}return'Saved ✓ The owner sees it live; parents can ask on WhatsApp'})},
- tapsave:()=>{const b=batch(U.tapBatch);const st=studentsOf(b);run(()=>api('/marks/commit',{body:{batch_id:b.id,rows:st.filter(s=>U.tap[s.id]==='A').map(s=>({kind:'absent',sid:s.id})),hasAbsent:true,source:'tap'}}),'Attendance saved ✓')},
+  run(()=>api('/marks/commit',{body:{batch_id:d.batch.id,name:d.name||'Class Test',max:d.max||null,rows:d.rows.map(r=>({kind:r.kind,sid:r.sid,score:r.kind==='mark'?+r.score:null})),hasAbsent:!!d.hasAbsent,source:k==='ocr'?'ocr':MIC()?'voice':'typed',raw:d.raw||''}}),r=>{U[k]=null;if(k==='ocr'){U.ocrImg=null;U.ocrFile=null}return'Saved ✓'+(r.alertText?' · '+r.alertText:' The owner sees it live; parents can ask on WhatsApp')})},
+ tapsave:()=>{const b=batch(U.tapBatch);const st=studentsOf(b);run(()=>api('/marks/commit',{body:{batch_id:b.id,rows:st.filter(s=>U.tap[s.id]==='A').map(s=>({kind:'absent',sid:s.id})),hasAbsent:true,source:'tap'}}),r=>'Attendance saved ✓'+(r.alertText?' · '+r.alertText:''))},
  pask:async a=>{const q=(a.dataset.q||val('pq')).trim();if(!q||BUSY)return;const isNew=U.contact==='new';if(isNew)U.simPhone=val('simph')||U.simPhone||'99000 12345';
   const r=await run(()=>api('/ai/parent-sim',{body:{parent_id:U.contact,q,phone:isNew?U.simPhone:undefined}}));
   if(r&&isNew){const d=U.simPhone.replace(/\D/g,'').slice(-10);const l=S.leads.find(x=>x.whatsapp_no.replace(/\D/g,'')===d);if(l)U.contact='lead:'+l.id;render()}scrollChats()}

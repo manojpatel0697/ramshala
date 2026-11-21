@@ -36,7 +36,9 @@ export async function handleInbound(centre, phone, text, opt = {}) {
     if (parent) {
       parentId = parent.id;
       if (!parent.consent) reply = { text: `Thank you for your message. The ${centre.name} office will get back to you.`, trace: [['No WhatsApp consent on record → owner', 'yl']], handover: true };
-      else reply = aiOn ? brain.askParent(parent.id, text) : brain.menuParent(parent.id, text);
+      else if (aiOn) reply = brain.askParent(parent.id, text);
+      else if (!sub.readOnly && (opt.simulated || (await usageCount(centre.id, 'menu')) < sub.limits.menu)) reply = brain.menuParent(parent.id, text);
+      else reply = { text: `Thank you for your message. The ${centre.name} office will get back to you.`, trace: [['Monthly menu-reply limit reached → owner', 'yl']], handover: true };
       template = aiOn && parent.consent ? 'ai_reply' : 'menu_reply';
     } else {
       let lead = (await db.query('SELECT * FROM leads WHERE centre_id=$1 AND whatsapp_no=$2 ORDER BY created_at DESC LIMIT 1', [centre.id, phone])).rows[0];
@@ -63,6 +65,7 @@ export async function handleInbound(centre, phone, text, opt = {}) {
     const inMsg = (await db.query(`INSERT INTO messages(centre_id,parent_id,lead_id,phone,direction,status,text,handover,wa_message_id,simulated)
       VALUES ($1,$2,$3,$4,'in','received',$5,$6,$7,$8) RETURNING id`, [centre.id, parentId, leadId, phone, text, handover, opt.waMessageId || null, !!opt.simulated])).rows[0];
     if (template === 'ai_reply') await bumpUsage(db, centre.id, 'parent_ai');
+    if (template === 'menu_reply' && parent && !opt.simulated && !reply.handover) await bumpUsage(db, centre.id, 'menu');
     if (handover) await audit(db, centre.id, null, 'Parent question handed to owner (AI unsure)', 'messages');
 
     let status = opt.simulated ? 'simulated' : 'sent', waId = null;

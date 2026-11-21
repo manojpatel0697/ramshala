@@ -11,7 +11,7 @@ A product of **Theramify Technologies**, Bengaluru · [theramify.in](https://the
 
 ## What's in the real app (`/app`)
 
-- **Sign-up:** a centre owner creates the centre with their mobile number → 7-day free trial with every Growth feature.
+- **Sign-up:** a centre owner creates the centre with their mobile number → 2-day free trial with every Growth feature.
 - **Every kind of institute:** at sign-up the owner picks what they teach (school tuition, exam coaching, computer/IT, languages, music/dance/arts, other). The app then uses the right words (Class vs Course, Teacher vs Trainer, Subject vs Batch name) and defaults.
 - **Adult learners:** for computer, language and hobby courses the student can be their own WhatsApp contact — no parent needed.
 - **Fee types:** monthly, every 3 months, one-time course fee, or a course fee split into monthly instalments (e.g. ₹9,000 in 3 parts). Course fees are created when the student joins; monthly ones are generated each month.

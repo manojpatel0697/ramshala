@@ -2,7 +2,11 @@
 import { many } from '../db.js';
 import { fmtPhone } from '../http.js';
 import { addDaysISO, chatTime, todayISO } from './dates.js';
-import { subscription } from './plans.js';
+import { subscription, METERS } from './plans.js';
+import { monthKey } from './dates.js';
+
+/** Limits as JSON (Infinity → null = unlimited) plus the monthly meters for the Settings page. */
+const limitsJSON = l => ({ name: l.name, students: l.students, teachers: Number.isFinite(l.teachers) ? l.teachers : null, branches: l.branches, docs: l.docs, photoMonths: l.photoMonths, meters: METERS.map(([kind, key, label]) => ({ kind, label, limit: l[key] })) });
 
 const ATT_DAYS = 200;      // attendance window sent to the app
 const MSG_LIMIT = 400;
@@ -39,7 +43,7 @@ export async function loadState(centre, user) {
     many(`SELECT id, centre_id, cls, roll_no, name, dob, status, joined, completed_on FROM students WHERE centre_id=$1${clsFilter} ORDER BY cls, roll_no, name`, p2),
     many(`SELECT id, batch_id, name, subject, max_marks, date FROM exams WHERE centre_id=$1${bFilter} ORDER BY date`, pb),
     many(`SELECT id, student_id, batch_id, date, status, source, marked_by FROM attendance WHERE centre_id=$1 AND date >= $${owner ? 2 : 3}${bFilter} ORDER BY date`, owner ? [cid, attSince] : [cid, myBatchIds, attSince]),
-    many('SELECT id, title, text, target, date, created_by AS by FROM notices WHERE centre_id=$1 ORDER BY date DESC', [cid]),
+    many('SELECT id, title, text, target, date, sent, created_by AS by FROM notices WHERE centre_id=$1 ORDER BY date DESC', [cid]),
   ]);
   const examIds = exams.map(e => e.id);
   const marks = examIds.length ? await many('SELECT id, exam_id, student_id, score, source, confirmed_by, confirmed_at FROM marks WHERE centre_id=$1 AND exam_id = ANY($2)', [cid, examIds]) : [];
@@ -47,10 +51,11 @@ export async function loadState(centre, user) {
   students.forEach(s => { s.batch_id = firstBatch[s.cls] || null; s.dob = s.dob || ''; s.ability = 0.7; });
 
   const sub = subscription(centre, today);
+  const usage = Object.fromEntries((await many('SELECT kind, count FROM ai_usage WHERE centre_id=$1 AND month=$2', [cid, monthKey()])).map(x => [x.kind, x.count]));
   const S = {
     live: true, demo: false, seq: 0,
-    centres: [{ id: cid, kind: centre.kind, name: centre.name, city: centre.city, address: centre.address, phone: centre.phone, plan: centre.plan, has_logo: !!centre.logo_key, wa_connected: !!centre.wa_phone_number_id, receipt_prefix: centre.receipt_prefix }],
-    sub: { plan: sub.status === 'trial' ? 'growth' : sub.plan, chosen: sub.plan, status: sub.status, started: sub.started, daysLeft: sub.daysLeft, paidUntil: sub.paidUntil, readOnly: sub.readOnly, features: sub.limits.features },
+    centres: [{ id: cid, kind: centre.kind, name: centre.name, city: centre.city, address: centre.address, phone: centre.phone, plan: centre.plan, has_logo: !!centre.logo_key, wa_connected: !!centre.wa_phone_number_id, wa_waba: !!centre.wa_waba_id, alert_absent: centre.alert_absent !== false, alert_marks: centre.alert_marks !== false, receipt_prefix: centre.receipt_prefix }],
+    sub: { plan: sub.status === 'trial' ? 'growth' : sub.plan, chosen: sub.plan, status: sub.status, started: sub.started, daysLeft: sub.daysLeft, paidUntil: sub.paidUntil, readOnly: sub.readOnly, features: sub.limits.features, limits: limitsJSON(sub.limits), usage },
     users: users.map(u => ({ ...u, phone: owner ? fmtPhone(u.phone) : '' })),
     classes, batches, students, exams, marks, attendance, notices,
     parents: [], student_parents: [], consents: [], fee_plans: [], fee_dues: [], payments: [], leads: [], messages: [],

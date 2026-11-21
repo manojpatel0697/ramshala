@@ -7,6 +7,9 @@ import { MON, fyLabel, todayISO, pad } from '../../services/dates.js';
 import { syncAutoDocs } from '../../services/knowledge.js';
 import { CYCLES, CYCLE_LABEL } from '../../services/fees.js';
 import { W, uuid, date, inr, log, needClass } from './_shared.js';
+import { fd } from '../../services/dates.js';
+import { alertSummary, consentingParents, sendAlerts } from '../../services/notify.js';
+import { many, q } from '../../db.js';
 
 const r = Router();
 
@@ -57,6 +60,24 @@ r.post('/payments', ...W, async (req, res) => {
     return x;
   });
   res.status(201).json(p);
+});
+
+/* WhatsApp fee reminders to parents of students with a balance (at most one per fee every 3 days). */
+r.post('/fees/remind', ...W, async (req, res) => {
+  const { period } = parse(z.object({ period: z.string().max(20).optional() }), req.body || {});
+  const cid = req.user.centre_id; const today = todayISO();
+  const dues = await many(`SELECT d.id, d.student_id, d.period, d.due_date, d.amount - COALESCE((SELECT sum(amount) FROM payments p WHERE p.due_id=d.id),0) AS balance, s.name
+    FROM fee_dues d JOIN students s ON s.id=d.student_id
+    WHERE d.centre_id=$1 AND s.status='active' AND d.due_date <= ($2::date + 3) AND ($3::text IS NULL OR d.period=$3)
+      AND (d.reminded_at IS NULL OR d.reminded_at <= $2::date - 3)`, [cid, today, period || null]);
+  const open = dues.filter(d => d.balance > 0);
+  const ps = await consentingParents(cid, [...new Set(open.map(d => d.student_id))]);
+  const items = [];
+  for (const d of open) for (const p of ps.filter(x => x.student_id === d.student_id)) items.push({ ...p, params: [req.centre.name, inr(d.balance), `${d.name.split(' ')[0]} (${d.period})`, fd(d.due_date)] });
+  const alerts = await sendAlerts(req.centre, 'fee', items);
+  if (alerts.sent) await q('UPDATE fee_dues SET reminded_at=$2 WHERE id = ANY($1)', [open.map(d => d.id), today]);
+  await log({ query: q }, req, `Fee reminders: ${alerts.sent} sent for ${open.length} pending fees`, 'fees');
+  res.json({ pending: open.length, alerts, alertText: alertSummary(alerts) || (open.length ? 'No parent with WhatsApp consent for these fees' : 'No pending fees to remind (reminders repeat at most every 3 days)') });
 });
 
 export default r;

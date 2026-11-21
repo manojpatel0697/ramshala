@@ -32,7 +32,7 @@ r.post('/auth/signup', limiter, async (req, res) => {
       [b.centreName, b.city, phone.slice(0, 5) + ' ' + phone.slice(5), b.centreName.replace(/[^A-Za-z ]/g, '').split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase() || 'RS', b.kind])).rows[0];
     const u = (await db.query(`INSERT INTO users(centre_id,name,phone,role,password_hash,terms_accepted_at) VALUES ($1,$2,$3,'owner',$4,now()) RETURNING id`, [c.id, b.ownerName, phone, hash])).rows[0];
     await syncAutoDocs(db, c.id);
-    await audit(db, c.id, u.id, `Centre created — 7-day free trial started`, 'centre');
+    await audit(db, c.id, u.id, `Centre created — 2-day free trial started`, 'centre');
     return u;
   });
   await createSession(res, user.id, req.get('user-agent'));

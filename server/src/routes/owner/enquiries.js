@@ -4,20 +4,20 @@ import { z } from 'zod';
 import { one, q, tx } from '../../db.js';
 import { bad, normPhone, parse } from '../../http.js';
 import { sendText } from '../../services/whatsapp.js';
-import { W, date, log, own } from './_shared.js';
+import { W, date, log, own, needFeature } from './_shared.js';
 
 const r = Router();
 
 /* ---------- enquiries ---------- */
 const STAGES = ['New', 'Demo booked', 'Follow-up', 'Joined'];
-r.post('/leads', ...W, async (req, res) => {
+r.post('/leads', ...W, needFeature('enquiries', 'The enquiries pipeline'), async (req, res) => {
   const b = parse(z.object({ name: z.string().trim().min(2).max(80), whatsapp: z.string().default(''), course: z.string().max(60).default('') }), req.body);
   const w = b.whatsapp ? normPhone(b.whatsapp) : ''; if (b.whatsapp && !w) throw bad('Enter a valid 10-digit WhatsApp number');
   const l = await one(`INSERT INTO leads(centre_id,name,whatsapp_no,course,next_followup) VALUES ($1,$2,$3,$4,CURRENT_DATE+1) RETURNING id`, [req.user.centre_id, b.name, w, b.course || '—']);
   await log({ query: q }, req, `enquiry.created — ${b.name}`, 'leads');
   res.status(201).json(l);
 });
-r.patch('/leads/:id', ...W, async (req, res) => {
+r.patch('/leads/:id', ...W, needFeature('enquiries', 'The enquiries pipeline'), async (req, res) => {
   const b = parse(z.object({ stage: z.enum(STAGES).optional(), move: z.number().int().min(-1).max(1).optional(), next_followup: date.optional() }), req.body);
   const l = await own('leads', req.params.id, req.user.centre_id);
   const stage = b.stage || (b.move != null ? STAGES[Math.max(0, Math.min(3, STAGES.indexOf(l.stage) + b.move))] : l.stage);

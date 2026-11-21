@@ -9,15 +9,16 @@ import { createBrain } from '../services/brain.js';
 import { brainFor, handleInbound } from '../services/conversation.js';
 import { todayISO } from '../services/dates.js';
 import { analyze, ocrEnabled, reviewFromRows, rowsFromTextract } from '../services/ocr.js';
-import { hasFeature } from '../services/plans.js';
 import { putFile } from '../services/storage.js';
 import { sniffImage } from '../services/filetype.js';
 import { bumpUsage, usageCount } from '../services/usage.js';
+import { alertSummary, consentingParents, sendAlerts } from '../services/notify.js';
+import { fd } from '../services/dates.js';
+import { needFeature } from './owner/_shared.js';
 
 const r = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 const W = [requireAuth, requireWritable];
-const needFeature = (f, label) => (req, _res, next) => (hasFeature(req.sub, f) ? next() : next(new HttpError(402, `${label} is not included in your ${req.sub.limits.name} plan. Move up a plan to use it.`, 'plan')));
 
 /** Batches this user may enter marks for. Owners: all. Teachers: their own. */
 async function allowedBatches(user) {
@@ -101,9 +102,24 @@ r.post('/marks/commit', ...W, async (req, res) => {
       await audit(db, cid, req.user.id, `attendance — ${label}: ${pool.length - A.size} present, ${A.size} absent (${names.join(', ') || 'none'}) via ${b.source}`, 'attendance');
     }
     if (b.source === 'voice' || b.source === 'typed') await db.query(`INSERT INTO uploads(centre_id,kind,text,uploaded_by) VALUES ($1,'voice',$2,$3)`, [cid, b.raw, req.user.id]);
-    return { examId, avg };
+    return { examId, avg, examName: b.name || 'Class Test' };
   });
-  res.json({ ok: true, ...out });
+  // WhatsApp alerts to parents: who was absent, and the new marks (each can be turned off in Settings).
+  const c = req.centre; const first = n => n.split(' ')[0];
+  const byId = new Map(pool.map(s => [s.id, s]));
+  const items = { absent: [], marks: [] };
+  const absIds = c.alert_absent !== false && b.hasAbsent ? abs.map(x => x.sid) : [];
+  const markIds = c.alert_marks !== false ? marks.map(x => x.sid) : [];
+  const ps = await consentingParents(cid, [...new Set([...absIds, ...markIds])]);
+  for (const p of ps) {
+    const s = byId.get(p.student_id);
+    if (absIds.includes(p.student_id)) items.absent.push({ ...p, params: [c.name, first(s.name), label, fd(T)] });
+    const m = markIds.includes(p.student_id) && marks.find(x => x.sid === p.student_id);
+    if (m) items.marks.push({ ...p, params: [c.name, first(s.name), `${m.score} / ${b.max}`, `${out.examName} (${batch.subject})`] });
+  }
+  const sent = { absent: await sendAlerts(c, 'absent', items.absent), marks: await sendAlerts(c, 'marks', items.marks) };
+  const tot = { sent: sent.absent.sent + sent.marks.sent, notConnected: sent.absent.notConnected + sent.marks.notConnected, overLimit: sent.absent.overLimit + sent.marks.overLimit, failed: sent.absent.failed + sent.marks.failed, reason: sent.absent.reason || sent.marks.reason };
+  res.json({ ok: true, ...out, alerts: tot, alertText: alertSummary(tot) });
 });
 
 /* Owner AI: questions on the centre's own data. */
