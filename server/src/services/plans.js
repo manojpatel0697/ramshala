@@ -2,6 +2,7 @@
 import { todayISO, addDaysISO } from './dates.js';
 
 export const TRIAL_DAYS = 7;
+export const TRIAL_OCR = 30; // marks-sheet photos allowed during a free trial
 export const PLANS = {
   starter: { name: 'Starter', students: 50, teachers: 2, features: [], parentAiChats: 0, ownerAi: 0, ocr: 0 },
   plus: { name: 'Plus', students: 100, teachers: 4, features: ['voice', 'parent_ai'], parentAiChats: 600, ownerAi: 0, ocr: 0 },
@@ -19,7 +20,8 @@ export function subscription(c, today = todayISO()) {
   if (status === 'active' && c.paid_until && today > c.paid_until) status = 'expired';
   // During the trial every Growth feature is on, whatever plan was picked.
   const planId = status === 'trial' ? 'growth' : c.plan;
-  const plan = PLANS[planId] || PLANS.starter;
+  // Trials get every Growth feature, but paid-per-use photo reading (Textract) is capped so free trials can't run up AWS bills.
+  const plan = status === 'trial' ? { ...PLANS.growth, ocr: TRIAL_OCR } : PLANS[planId] || PLANS.starter;
   const daysLeft = status === 'trial' ? Math.max(0, Math.round((new Date(trialEnds) - new Date(today)) / 864e5)) : null;
   return { plan: c.plan, effectivePlan: planId, status, started: c.trial_started_at, trialEnds, daysLeft, paidUntil: c.paid_until, limits: plan, readOnly: status === 'expired' || status === 'cancelled' };
 }

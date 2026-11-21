@@ -38,6 +38,7 @@ describe('dates (Indian time)', () => {
 describe('plans & subscription', () => {
   const c = (o) => ({ plan: 'starter', sub_status: 'trial', trial_started_at: '2026-11-15', paid_until: null, ...o });
   test('trial has Growth features', () => { const s = subscription(c(), '2026-11-18'); assert.equal(s.status, 'trial'); assert.ok(hasFeature(s, 'owner_ai')); assert.equal(s.daysLeft, 4); });
+  test('trial caps paid photo reading', () => assert.equal(subscription(c(), '2026-11-18').limits.ocr, 30));
   test('trial expires after 7 days → read-only', () => { const s = subscription(c(), '2026-11-22'); assert.equal(s.status, 'expired'); assert.equal(s.readOnly, true); });
   test('starter has no AI', () => assert.equal(hasFeature(subscription(c({ sub_status: 'active' }), '2026-12-01'), 'parent_ai'), false));
   test('paid plan ends after paid_until', () => assert.equal(subscription(c({ plan: 'pro', sub_status: 'active', paid_until: '2026-12-31' }), '2027-01-01').status, 'expired'));

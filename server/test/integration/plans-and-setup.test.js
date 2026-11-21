@@ -35,7 +35,7 @@ test('new centre setup: batch, teacher temp password, student, fee generation, p
   const adm = (p, b) => fetch(`${app.base}/admin/centres/${cid}`, { method: 'PATCH', headers: { authorization: 'Bearer admin-secret', 'content-type': 'application/json' }, body: JSON.stringify(b) });
   assert.equal((await fetch(`${app.base}/admin/centres`)).status, 401);
   assert.equal((await adm(null, { plan: 'starter', sub_status: 'active' })).status, 200);
-  assert.equal((await tc.post('/voice/parse', { text: '10th A maths Ravi 20' })).status, 402);
+  assert.equal((await tc.post('/voice/parse', { text: '10th A maths Ravi 20' })).status, 200, 'Starter teachers can type marks');
   assert.equal((await o.post('/ai/owner', { q: 'who has not paid' })).status, 402);
   // Starter parents get the numbered menu, not AI
   const pid = s.parents.find(p => p.name === 'Mr. Teja').id;

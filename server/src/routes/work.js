@@ -28,7 +28,8 @@ async function allowedBatches(user) {
 const studentsOfCls = (cid, cls) => many(`SELECT id, name, cls FROM students WHERE centre_id=$1 AND cls=$2 AND status='active' ORDER BY roll_no, name`, [cid, cls]);
 
 /* Parse what the teacher said or typed into rows to review. Nothing is saved here. */
-r.post('/voice/parse', ...W, needFeature('voice', 'Voice marks'), async (req, res) => {
+// Typed marks work on every plan (parsing text costs nothing); the microphone is a Plus+ feature in the app.
+r.post('/voice/parse', ...W, async (req, res) => {
   const { text } = parse(z.object({ text: z.string().trim().min(2).max(3000) }), req.body);
   const mine = await allowedBatches(req.user);
   if (!mine.length) throw bad('No batches are assigned to you yet. Ask the owner to assign your batches.');
