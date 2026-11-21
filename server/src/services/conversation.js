@@ -14,9 +14,13 @@ import { ocrEnabled, readText } from './ocr.js';
 import { createClaim, inr, parseProof } from './payments.js';
 import { putFile } from './storage.js';
 import { sniffImage } from './filetype.js';
+import { T, detectLang } from './i18n.js';
 
 const YES = new Set(['YES', 'Y', 'YA', 'YEAH', 'OK', 'OKAY', 'AGREE', 'HAAN', 'HAA', 'HA', 'HAN', 'JI', 'HOUDU', 'SARI', 'SARIYA']);
 const NO = new Set(['NO', 'N', 'NAHI', 'NAHIN', 'NA', 'ILLA', 'BEDA']);
+// The same answers typed in Kannada or Hindi script.
+const YES_N = new Set(['ಹೌದು', 'ಸರಿ', 'ಒಪ್ಪಿಗೆ', 'ಒಪ್ಪುತ್ತೇನೆ', 'हाँ', 'हां', 'हा', 'जी', 'ठीक है', 'सहमत']);
+const NO_N = new Set(['ಇಲ್ಲ', 'ಬೇಡ', 'नहीं', 'नही', 'ना']);
 
 export async function brainFor(centre, question) {
   const [S, hits] = await Promise.all([loadState(centre, null), question ? vectorHits(centre.id, question) : []]);
@@ -33,11 +37,15 @@ export async function handleInbound(centre, phone, text, opt = {}) {
   const sub = subscription(centre);
   const parent = await one('SELECT p.*, EXISTS(SELECT 1 FROM consents k WHERE k.parent_id=p.id AND k.revoked_at IS NULL) AS consent FROM parents p WHERE centre_id=$1 AND whatsapp_no=$2', [centre.id, phone]);
   // DPDP: "STOP" withdraws WhatsApp consent, "START" gives it again — handled before any AI.
+  // Writing in Kannada or Hindi switches that parent's messages to the same language.
+  const dl = parent && detectLang(text);
+  if (dl && dl !== parent.language) { parent.language = dl; await one('UPDATE parents SET language=$2 WHERE id=$1 RETURNING id', [parent.id, dl]); }
   const keyword = text.trim().toUpperCase().replace(/[^A-Z]/g, '');
   if (parent && ['STOP', 'UNSUBSCRIBE', 'START'].includes(keyword)) return consentKeyword(centre, parent, phone, text, keyword === 'START', opt);
   // Answer to the consent request ("Reply YES to agree, or NO…"), in English, Hindi or Kannada.
-  if (parent && !parent.consent && YES.has(keyword)) return consentKeyword(centre, parent, phone, text, true, opt);
-  if (parent && !parent.consent && NO.has(keyword)) return consentKeyword(centre, parent, phone, text, false, opt);
+  const said = text.trim().replace(/[.!।]+$/, '');
+  if (parent && !parent.consent && (YES.has(keyword) || YES_N.has(said))) return consentKeyword(centre, parent, phone, text, true, opt);
+  if (parent && !parent.consent && (NO.has(keyword) || NO_N.has(said))) return consentKeyword(centre, parent, phone, text, false, opt);
   // "Paid, UTR 432198765432" → payment for the owner to confirm.
   if (parent && /(?<!\d)\d{12}(?!\d)/.test(text)) { const r = await handlePaymentProof(centre, phone, { text }, opt); if (r) return r; }
   const { brain } = await brainFor(centre, text);
@@ -47,10 +55,11 @@ export async function handleInbound(centre, phone, text, opt = {}) {
     let reply, parentId = null, leadId = null, template;
     if (parent) {
       parentId = parent.id;
-      if (!parent.consent) reply = { text: `Thank you for your message. The ${centre.name} office will get back to you. To get attendance, marks and fee updates here, reply YES.`, trace: [['No WhatsApp consent on record → owner', 'yl']], handover: true };
+      if (!parent.consent) reply = { text: T(parent.language, 'noConsent', centre.name), trace: [['No WhatsApp consent on record → owner', 'yl']], handover: true };
+      else if (sub.status === 'paused') reply = { text: T(parent.language, 'paused', centre.name), trace: [['Centre paused → owner', 'yl']], handover: true };
       else if (aiOn) reply = brain.askParent(parent.id, text);
       else if (!sub.readOnly && (opt.simulated || (await usageCount(centre.id, 'menu')) < sub.limits.menu)) reply = brain.menuParent(parent.id, text);
-      else reply = { text: `Thank you for your message. The ${centre.name} office will get back to you.`, trace: [['Monthly menu-reply limit reached → owner', 'yl']], handover: true };
+      else reply = { text: T(parent.language, 'office', centre.name), trace: [['Monthly menu-reply limit reached → owner', 'yl']], handover: true };
       template = aiOn && parent.consent ? 'ai_reply' : 'menu_reply';
     } else {
       let lead = (await db.query('SELECT * FROM leads WHERE centre_id=$1 AND whatsapp_no=$2 ORDER BY created_at DESC LIMIT 1', [centre.id, phone])).rows[0];
@@ -100,9 +109,7 @@ async function consentKeyword(centre, parent, phone, text, grant, opt) {
     if (!grant && parent.consent) await db.query('UPDATE consents SET revoked_at=CURRENT_DATE WHERE parent_id=$1 AND revoked_at IS NULL', [parent.id]);
     await db.query('UPDATE parents SET consent_status=$2 WHERE id=$1', [parent.id, grant ? 'yes' : 'no']);
     await audit(db, centre.id, null, `${grant ? 'Consent given' : 'Said no to WhatsApp messages'}: ${parent.name} replied ${via} on WhatsApp`, 'consents');
-    const reply = grant ? `Thank you! You will now get attendance, marks, fee reminders and notices from ${centre.name} here. You can also ask questions any time. Reply STOP to stop.`
-      : via === 'NO' ? `Okay. ${centre.name} will not send you automatic WhatsApp messages. If you change your mind, just reply YES.`
-        : `You have been unsubscribed. ${centre.name} will not send automatic WhatsApp messages to this number. Reply START to subscribe again.`;
+    const reply = T(parent.language, grant ? 'yes' : via === 'NO' ? 'no' : 'stop', centre.name);
     // A "no" is handed to the owner so they can talk to the parent and ask again.
     const inMsg = (await db.query(`INSERT INTO messages(centre_id,parent_id,phone,direction,status,text,handover,wa_message_id,simulated) VALUES ($1,$2,$3,'in','received',$4,$5,$6,$7) RETURNING id`, [centre.id, parent.id, phone, text, !grant, opt.waMessageId || null, !!opt.simulated])).rows[0];
     let status = opt.simulated ? 'simulated' : 'sent';
@@ -128,8 +135,7 @@ export async function handlePaymentProof(centre, phone, { bytes = null, text = '
   const key = type && !dup ? await putFile(`payproof/${centre.id}/${Date.now()}.${type === 'image/png' ? 'png' : 'jpg'}`, bytes, type) : '';
   return tx(async db => {
     if (!dup) await createClaim(db, centre.id, parent.id, { amount, ref, source: bytes ? 'screenshot' : 'message', file_key: key });
-    const reply = dup ? `We already have this payment${ref ? ` (UPI ref ${ref})` : ''}. ${centre.name} will send the receipt here once it is confirmed.`
-      : `Thank you! We have sent your payment${amount ? ` of ${inr(amount)}` : ''}${ref ? ` (UPI ref ${ref})` : ''} to ${centre.name} to confirm. You will get the receipt here.`;
+    const reply = dup ? T(parent.language, 'payDup', centre.name, ref) : T(parent.language, 'payThanks', centre.name, amount && inr(amount), ref);
     const inMsg = (await db.query(`INSERT INTO messages(centre_id,parent_id,phone,direction,status,text,wa_message_id,simulated) VALUES ($1,$2,$3,'in','received',$4,$5,$6) RETURNING id`, [centre.id, parent.id, phone, text || '[payment screenshot]', opt.waMessageId || null, !!opt.simulated])).rows[0];
     let status = opt.simulated ? 'simulated' : 'sent';
     if (!opt.simulated) { try { const r = await sendText(centre, phone, reply); if (r.skipped) status = 'not_sent'; } catch (e) { status = 'failed'; logger.warn('whatsapp send failed', { centre: centre.id, err: e }); } }

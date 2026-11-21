@@ -92,7 +92,7 @@ const LIVE_ACT={
  logout:async()=>{try{await api('/auth/logout',{body:{}})}catch(e){}U.role=null;S=BLANK();U.auth='login';render()},
  lvpw:async()=>{const a=val('pw0'),b=val('pw1');if(b.length<8)return toast('New password needs at least 8 characters');await run(()=>api('/auth/password',{body:{current:a,next:b}}),'Password changed')},
  savestu:()=>{const n=val('an').trim(),c=val('ac'),pn=val('ap').trim(),w=val('aw').trim();const self=!!(document.getElementById('aself')||{}).checked;if(!n||!w||(!self&&!pn))return toast(self?'Enter the student name and WhatsApp number':'Enter student name, parent name and WhatsApp number');
-  const lead=U.convertLead;run(()=>api('/students',{body:{name:n,cls:c,parentName:pn,self,whatsapp:w,consent:document.getElementById('ak').checked,leadId:lead||undefined}}),r=>{U.adding=false;U.convertLead=null;return r.warn||`${n} added to ${c}`+(r.alertText?' · consent request: '+r.alertText:'')})},
+  const lead=U.convertLead;run(()=>api('/students',{body:{name:n,cls:c,parentName:pn,self,whatsapp:w,consent:document.getElementById('ak').checked,language:(document.getElementById('alg')||{}).value||'en',leadId:lead||undefined}}),r=>{U.adding=false;U.convertLead=null;return r.warn||`${n} added to ${c}`+(r.alertText?' · consent request: '+r.alertText:'')})},
  savepay:()=>{const d=S.fee_dues.find(x=>x.id===U.paying);const amt=+val('pa');if(!(amt>0)||amt>bal(d))return toast(`Enter an amount between 1 and ${bal(d)}`);
   run(()=>api('/payments',{body:{due_id:d.id,amount:amt,method:val('pmd')||'Cash',txn_ref:val('prf').trim(),paid_at:val('pdt')||T}}),r=>{U.paying=null;U.receipt=r.id;return'Payment saved · receipt '+r.receipt_no})},
  savelead:()=>{const n=val('ln').trim();if(!n)return toast('Enter a name');run(()=>api('/leads',{body:{name:n,whatsapp:val('lw'),course:val('lc')}}),()=>{U.addingLead=false;return'Enquiry added'})},
@@ -112,7 +112,7 @@ const LIVE_ACT={
  claimok:a=>{const id=a.dataset.id;const amt=+val('cla-'+id);const due=val('cld-'+id);run(()=>api(`/payments/claims/${id}/confirm`,{body:{...(amt>0?{amount:amt}:{}),...(due?{due_id:due}:{})}}),r=>`Receipt ${r.receipt_no} created`+(r.alertText?' · '+r.alertText:''))},
  claimno:a=>run(()=>api(`/payments/claims/${a.dataset.id}/reject`,{body:{}}),'Marked as not received'),
  feeremind:()=>run(()=>api('/fees/remind',{body:{}}),r=>r.alertText),
- lvalerts:()=>run(()=>api('/centre',{method:'PATCH',body:{alert_absent:!!document.getElementById('alA').checked,alert_marks:!!document.getElementById('alM').checked}}),'Alert settings saved'),
+ lvalerts:()=>run(()=>api('/centre',{method:'PATCH',body:{alert_absent:!!document.getElementById('alA').checked,alert_marks:!!document.getElementById('alM').checked,marks_daily:!!document.getElementById('alD').checked}}),'Alert settings saved'),
  lvtpl:()=>run(()=>api('/centre/whatsapp/templates',{body:{}}),r=>'Sent to Meta for approval: '+r.templates.map(x=>x.name.replace('ramshala_','')+' '+String(x.status).toLowerCase()).join(', ')),
  delnotice:a=>run(()=>api('/notices/'+a.dataset.id,{method:'DELETE'}),'Notice removed'),
  addteacher:()=>{const n=val('tn').trim(),ph=val('tp').trim();if(!n||!ph)return toast('Enter name and 10-digit phone');run(()=>api('/teachers',{body:{name:n,phone:ph}}),r=>{U.tempPw={name:n,login:r.login,pw:r.tempPassword};return n+' added'})},
@@ -149,7 +149,7 @@ const LIVE_CH={
  bteach:e=>run(()=>api('/batches/'+e.target.dataset.id,{method:'PATCH',body:{teacher_id:e.target.value||null}}),'Batch teacher updated'),
  planamt:e=>{const v=Math.round(+e.target.value);if(!(v>0))return;run(()=>api('/fee-plans',{method:'PUT',body:{cls:e.target.dataset.c,amount:v}}),'Fee plan saved')}
 };
-const CH={stun:e=>{const v=Math.max(0,Math.round(+e.target.value||0));U.stuN=v||null;render();const el=document.getElementById('stun');if(el){el.focus();try{el.setSelectionRange(99,99)}catch(x){}}},
+const CH={plang:e=>run(()=>api('/parents/'+e.target.dataset.id,{method:'PATCH',body:{language:e.target.value}}),'Language saved'),stun:e=>{const v=Math.max(0,Math.round(+e.target.value||0));U.stuN=v||null;render();const el=document.getElementById('stun');if(el){el.focus();try{el.setSelectionRange(99,99)}catch(x){}}},
  feef:e=>{U.feeF[e.target.dataset.k]=e.target.value;render()},bteach:e=>{const b=batch(e.target.dataset.id);b.teacher_id=e.target.value;log(S,'u1',`${bLabel(b)} assigned to ${user(b.teacher_id).name}`,'batches');save();render()},
  planamt:e=>{const c=e.target.dataset.c,v=+e.target.value;if(!(v>0))return;let fp=S.fee_plans.find(f=>f.cls===c);if(fp)fp.amount=v;else S.fee_plans.push({id:'f'+(++S.seq),centre_id:'c1',name:c+' · monthly',cls:c,amount:v,cycle:'monthly'});log(S,'u1',`Fee plan ${c} set to ${inr(v)}/month`,'fees');save();toast('Fee plan saved')},teacher:e=>{U.teacherId=e.target.value;U.voice=U.ocr=null;U.ocrImg=null;U.ocrScores=null;U.tap={};render()},ocrb:e=>{U.ocrBatch=e.target.value;U.ocr=null;U.ocrImg=null;U.ocrScores=null;render()},tapb:e=>{U.tapBatch=e.target.value;U.tap={};render()},
  contact:e=>{U.contact=e.target.value;render();scrollChats()},trace:e=>{U.showTrace=e.target.checked;render();scrollChats()},

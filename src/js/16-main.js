@@ -5,6 +5,7 @@ document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(
 document.addEventListener('change',e=>{const c=e.target.dataset&&e.target.dataset.ch;if(c&&CH[c])return CH[c](e);
  if(e.target.id==='of'&&e.target.files[0]){U.ocrFile=e.target.files[0];const fr=new FileReader();fr.onload=()=>{U.ocrImg=fr.result;U.ocrScores=null;U.ocr=null;render()};fr.readAsDataURL(e.target.files[0])}
  if(e.target.id==='aself'){const on=e.target.checked;document.getElementById('apw').style.display=on?'none':'';document.getElementById('awl').textContent=on?'Student\'s WhatsApp':'Parent WhatsApp'}
+ if(LIVE&&e.target.id==='stmf'&&e.target.files[0]){const f=new FormData();f.append('file',e.target.files[0]);run(()=>api('/payments/statement',{form:f}),r=>`${r.confirmed} payment${r.confirmed===1?'':'s'} confirmed from the statement`+(r.check.length?' · check: '+r.check.join('; '):''))}
  if(LIVE&&e.target.id==='lgf'&&e.target.files[0]){const fd3=new FormData();fd3.append('logo',e.target.files[0]);run(()=>api('/centre/logo',{form:fd3}),'Logo saved').then(()=>liveLogo()).then(()=>render())}
  if(!LIVE&&e.target.id==='rf'&&e.target.files[0]){e.target.files[0].text().then(t=>{try{const x=JSON.parse(t);if(!x.students||!x.fee_dues)throw 0;S=x;S.fee_dues.forEach(syncDue);save();toast('Backup restored')}catch(er){toast('That is not a valid backup file')}})}
  if(e.target.id==='kf'&&e.target.files[0]){const f=e.target.files[0];f.text().then(t=>{document.getElementById('kx').value=t;if(!val('kt'))document.getElementById('kt').value=f.name.replace(/\.\w+$/,'')})}});

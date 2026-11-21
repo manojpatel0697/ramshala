@@ -43,7 +43,7 @@ export async function sendText(centre, toDigits, text) {
     body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'text', text: { preview_url: false, body: text.slice(0, 4000) } }),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`WhatsApp send failed (${r.status}): ${j.error?.message || 'unknown error'}`);
+  if (!r.ok) { const e = new Error(`WhatsApp send failed (${r.status}): ${j.error?.message || 'unknown error'}`); e.code = j.error?.code; throw e; }
   return { id: j.messages?.[0]?.id };
 }
 
@@ -61,23 +61,24 @@ export async function sendTemplate(centre, toDigits, name, params, lang = 'en') 
     body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name, language: { code: lang }, components: [{ type: 'body', parameters: params.map(t => ({ type: 'text', text: cleanParam(t) })) }] } }),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`WhatsApp template ${name} failed (${r.status}): ${j.error?.message || 'unknown error'}`);
+  if (!r.ok) { const e = new Error(`WhatsApp template ${name} failed (${r.status}): ${j.error?.message || 'unknown error'}`); e.code = j.error?.code; throw e; }
   return { id: j.messages?.[0]?.id };
 }
 
-/** Ask Meta to approve Ramshala's alert templates on the centre's WhatsApp Business Account. */
+/** Ask Meta to approve Ramshala's alert templates (every language) on the centre's WhatsApp Business Account. */
 export async function createTemplates(centre, templates) {
   if (!centre.wa_waba_id || !centre.wa_token_enc) return templates.map(t => ({ name: t.name, status: 'not_connected' }));
-  if (config.waDryRun) return templates.map(t => ({ name: t.name, status: 'dry_run' }));
+  if (config.waDryRun) return templates.flatMap(t => Object.keys(t.body).map(language => ({ name: t.name, language, status: 'dry_run' })));
   const out = [];
-  for (const t of templates) {
+  for (const tpl of templates) for (const [language, body] of Object.entries(tpl.body)) {
+    const t = { ...tpl, body, language };
     const r = await fetch(`https://graph.facebook.com/${config.waGraphVersion}/${centre.wa_waba_id}/message_templates`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${decrypt(centre.wa_token_enc)}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: t.name, language: 'en', category: 'UTILITY', components: [{ type: 'BODY', text: t.body, example: { body_text: [t.example] } }, ...(t.buttons ? [{ type: 'BUTTONS', buttons: t.buttons.map(text => ({ type: 'QUICK_REPLY', text })) }] : [])] }),
+      body: JSON.stringify({ name: t.name, language: t.language, category: 'UTILITY', components: [{ type: 'BODY', text: t.body, example: { body_text: [t.example] } }, ...(t.buttons ? [{ type: 'BUTTONS', buttons: t.buttons.map(text => ({ type: 'QUICK_REPLY', text })) }] : [])] }),
     });
     const j = await r.json().catch(() => ({}));
-    out.push({ name: t.name, status: r.ok ? (j.status || 'PENDING') : /already exists|duplicate/i.test(j.error?.error_user_msg || j.error?.message || '') ? 'EXISTS' : 'FAILED', error: r.ok ? undefined : j.error?.error_user_msg || j.error?.message });
+    out.push({ name: t.name, language: t.language, status: r.ok ? (j.status || 'PENDING') : /already exists|duplicate/i.test(j.error?.error_user_msg || j.error?.message || '') ? 'EXISTS' : 'FAILED', error: r.ok ? undefined : j.error?.error_user_msg || j.error?.message });
   }
   return out;
 }

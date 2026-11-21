@@ -12,7 +12,7 @@ import { ocrEnabled, readSheet, reviewFromRows } from '../services/ocr.js';
 import { putFile } from '../services/storage.js';
 import { sniffImage } from '../services/filetype.js';
 import { bumpUsage, usageCount } from '../services/usage.js';
-import { alertSummary, consentingParents, sendAlerts } from '../services/notify.js';
+import { alertSummary, consentingParents, eveningSlot, sendAlerts } from '../services/notify.js';
 import { fd } from '../services/dates.js';
 import { needFeature } from './owner/_shared.js';
 
@@ -117,8 +117,9 @@ r.post('/marks/commit', ...W, async (req, res) => {
     const m = markIds.includes(p.student_id) && marks.find(x => x.sid === p.student_id);
     if (m) items.marks.push({ ...p, params: [c.name, first(s.name), `${m.score} / ${b.max}`, `${out.examName} (${batch.subject})`] });
   }
-  const sent = { absent: await sendAlerts(c, 'absent', items.absent), marks: await sendAlerts(c, 'marks', items.marks) };
-  const tot = { sent: sent.absent.sent + sent.marks.sent, notConnected: sent.absent.notConnected + sent.marks.notConnected, overLimit: sent.absent.overLimit + sent.marks.overLimit, failed: sent.absent.failed + sent.marks.failed, reason: sent.absent.reason || sent.marks.reason };
+  // Absence goes now; marks go in the parent's single 7 pm update (unless the owner switched that off).
+  const sent = { absent: await sendAlerts(c, 'absent', items.absent), marks: await sendAlerts(c, 'marks', items.marks, { at: c.marks_daily !== false ? eveningSlot() : undefined }) };
+  const tot = Object.fromEntries(['sent', 'later', 'queued', 'notConnected', 'overLimit', 'failed'].map(k => [k, sent.absent[k] + sent.marks[k]])); tot.reason = sent.absent.reason || sent.marks.reason;
   res.json({ ok: true, ...out, alerts: tot, alertText: alertSummary(tot) });
 });
 

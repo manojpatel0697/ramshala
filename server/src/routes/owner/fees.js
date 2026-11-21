@@ -1,5 +1,6 @@
 // Fee plans (monthly, quarterly, one-time, instalments), monthly generation and payments with receipts.
 import { Router } from 'express';
+import multer from 'multer';
 import { z } from 'zod';
 import { tx } from '../../db.js';
 import { bad, notFound, parse } from '../../http.js';
@@ -10,10 +11,11 @@ import { syncAutoDocs } from '../../services/knowledge.js';
 import { CYCLES, CYCLE_LABEL } from '../../services/fees.js';
 import { W, uuid, date, inr, log, needClass } from './_shared.js';
 import { fd } from '../../services/dates.js';
-import { alertSummary, consentingParents, sendAlerts } from '../../services/notify.js';
+import { alertSummary, consentingParents, payLine, sendAlerts } from '../../services/notify.js';
 import { many, one, q } from '../../db.js';
 
 const r = Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 /* ---------- fees ---------- */
 r.put('/fee-plans', ...W, async (req, res) => {
@@ -63,7 +65,7 @@ r.post('/fees/remind', ...W, async (req, res) => {
   const items = [];
   const upi = !!req.centre.upi_id; const links = {};
   if (upi) for (const d of open) links[d.id] = await tx(db => payLink(db, d.id));
-  for (const d of open) for (const p of ps.filter(x => x.student_id === d.student_id)) items.push({ ...p, params: [req.centre.name, inr(d.balance), `${d.name.split(' ')[0]} (${d.period})`, fd(d.due_date), upi ? `Pay by UPI here: ${links[d.id]} and send the payment screenshot to this chat.` : 'Please pay at the centre office.'] });
+  for (const d of open) for (const p of ps.filter(x => x.student_id === d.student_id)) items.push({ ...p, params: [req.centre.name, inr(d.balance), `${d.name.split(' ')[0]} (${d.period})`, fd(d.due_date), payLine(p.lang, upi && links[d.id])] });
   const alerts = await sendAlerts(req.centre, 'fee', items);
   if (alerts.sent) await q('UPDATE fee_dues SET reminded_at=$2 WHERE id = ANY($1)', [open.map(d => d.id), today]);
   await log({ query: q }, req, `Fee reminders: ${alerts.sent} sent for ${open.length} pending fees`, 'fees');
@@ -78,19 +80,44 @@ r.post('/fees/:id/paylink', ...W, async (req, res) => {
 });
 
 /* Payments parents say they made (screenshot, pay page or message): the owner confirms or rejects each one. */
-r.post('/payments/claims/:id/confirm', ...W, async (req, res) => {
-  const b = parse(z.object({ due_id: uuid.optional(), amount: z.number().int().positive().optional(), ref: z.string().max(60).optional() }), req.body || {});
-  const c = await one(`SELECT * FROM payment_claims WHERE id=$1 AND centre_id=$2 AND status='pending'`, [req.params.id, req.user.centre_id]); if (!c) throw notFound();
-  const dueId = b.due_id || c.due_id; if (!dueId) throw bad('Pick which fee this payment is for');
+/** Confirm one claim: receipt + WhatsApp receipt to the parent. */
+async function confirmClaim(centre, userId, c, { due_id, amount, ref } = {}) {
+  const dueId = due_id || c.due_id; if (!dueId) throw bad('Pick which fee this payment is for');
   const p = await tx(async db => {
-    const x = await recordPayment(db, c.centre_id, req.user.id, { due_id: dueId, amount: b.amount ?? c.amount ?? undefined, method: 'UPI', txn_ref: b.ref ?? c.ref });
+    const x = await recordPayment(db, c.centre_id, userId, { due_id: dueId, amount: amount ?? c.amount ?? undefined, method: 'UPI', txn_ref: ref ?? c.ref });
     await db.query(`UPDATE payment_claims SET status='confirmed', payment_id=$2, due_id=$3 WHERE id=$1`, [c.id, x.id, dueId]);
     return x;
   });
-  // Receipt to the parent on WhatsApp.
-  const alerts = c.parent_id ? await sendAlerts(req.centre, 'receipt', [{ parent_id: c.parent_id, phone: (await one('SELECT whatsapp_no FROM parents WHERE id=$1', [c.parent_id])).whatsapp_no, params: [req.centre.name, inr(p.amount), `${p.student.split(' ')[0]} (${p.period})`, p.receipt_no] }]) : null;
-  res.json({ ...p, alertText: alertSummary(alerts) });
+  const par = c.parent_id && await one('SELECT whatsapp_no, language FROM parents WHERE id=$1', [c.parent_id]);
+  const alerts = par ? await sendAlerts(centre, 'receipt', [{ parent_id: c.parent_id, phone: par.whatsapp_no, lang: par.language, params: [centre.name, inr(p.amount), `${p.student.split(' ')[0]} (${p.period})`, p.receipt_no] }]) : null;
+  return { ...p, alertText: alertSummary(alerts) };
+}
+
+/* Payments parents say they made (screenshot, pay page or message): the owner confirms or rejects each one. */
+r.post('/payments/claims/:id/confirm', ...W, async (req, res) => {
+  const b = parse(z.object({ due_id: uuid.optional(), amount: z.number().int().positive().optional(), ref: z.string().max(60).optional() }), req.body || {});
+  const c = await one(`SELECT * FROM payment_claims WHERE id=$1 AND centre_id=$2 AND status='pending'`, [req.params.id, req.user.centre_id]); if (!c) throw notFound();
+  res.json(await confirmClaim(req.centre, req.user.id, c, b));
 });
+
+/* Bank statement (CSV from net banking): every pending claim whose UPI reference and amount appear in it is confirmed at once. */
+r.post('/payments/statement', ...W, upload.single('file'), async (req, res) => {
+  const text = req.file ? req.file.buffer.toString('utf8') : String(req.body?.text || '');
+  if (!text.trim()) throw bad('Upload the bank statement as a CSV file (net banking → statement → download CSV)');
+  const lines = text.split(/\r?\n/);
+  const claims = await many(`SELECT * FROM payment_claims WHERE centre_id=$1 AND status='pending' AND ref<>''`, [req.user.centre_id]);
+  const amountIn = (line, a) => line.replace(/,/g, '').split(/[^\d.]+/).some(n => n && Math.round(+n) === a);
+  const done = [], check = [];
+  for (const c of claims) {
+    const line = lines.find(l => l.includes(c.ref));
+    if (!line) continue;
+    if (c.amount && !amountIn(line, c.amount)) { check.push(`${c.ref}: amount differs in the bank statement`); continue; }
+    try { done.push((await confirmClaim(req.centre, req.user.id, c)).receipt_no); } catch (e) { check.push(`${c.ref}: ${e.message}`); }
+  }
+  await log({ query: q }, req, `Bank statement: ${done.length} UPI payments confirmed automatically`, 'fees');
+  res.json({ confirmed: done.length, receipts: done, check, pending: claims.length - done.length });
+});
+
 r.post('/payments/claims/:id/reject', ...W, async (req, res) => {
   const c = await one(`UPDATE payment_claims SET status='rejected' WHERE id=$1 AND centre_id=$2 AND status='pending' RETURNING id`, [req.params.id, req.user.centre_id]); if (!c) throw notFound();
   await log({ query: q }, req, 'Rejected a payment claim (payment not found in the bank)', 'fees');

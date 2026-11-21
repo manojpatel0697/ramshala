@@ -21,9 +21,9 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 *
 
 /* ---------- centre settings ---------- */
 r.patch('/centre', ...W, async (req, res) => {
-  const b = parse(z.object({ name: z.string().trim().min(2).max(80).optional(), city: z.string().trim().max(60).optional(), address: z.string().trim().max(200).optional(), phone: z.string().trim().max(20).optional(), receipt_prefix: z.string().trim().regex(/^[A-Z0-9]{1,6}$/, '1–6 capital letters or digits').optional(), kind: z.enum(['tuition', 'coaching', 'computer', 'language', 'arts', 'other']).optional(), alert_absent: z.boolean().optional(), alert_marks: z.boolean().optional(), upi_id: z.string().trim().regex(VPA, 'UPI ID looks like name@bank').or(z.literal('')).optional(), upi_name: z.string().trim().max(50).optional() }), req.body);
+  const b = parse(z.object({ name: z.string().trim().min(2).max(80).optional(), city: z.string().trim().max(60).optional(), address: z.string().trim().max(200).optional(), phone: z.string().trim().max(20).optional(), receipt_prefix: z.string().trim().regex(/^[A-Z0-9]{1,6}$/, '1–6 capital letters or digits').optional(), kind: z.enum(['tuition', 'coaching', 'computer', 'language', 'arts', 'other']).optional(), alert_absent: z.boolean().optional(), alert_marks: z.boolean().optional(), marks_daily: z.boolean().optional(), upi_id: z.string().trim().regex(VPA, 'UPI ID looks like name@bank').or(z.literal('')).optional(), upi_name: z.string().trim().max(50).optional() }), req.body);
   await tx(async db => {
-    await db.query('UPDATE centres SET name=COALESCE($2,name), city=COALESCE($3,city), address=COALESCE($4,address), phone=COALESCE($5,phone), receipt_prefix=COALESCE($6,receipt_prefix), kind=COALESCE($7,kind), alert_absent=COALESCE($8,alert_absent), alert_marks=COALESCE($9,alert_marks), upi_id=CASE WHEN $10::text IS NULL THEN upi_id ELSE NULLIF($10,\'\') END, upi_name=COALESCE($11,upi_name) WHERE id=$1', [req.user.centre_id, b.name, b.city, b.address, b.phone, b.receipt_prefix, b.kind, b.alert_absent ?? null, b.alert_marks ?? null, b.upi_id ?? null, b.upi_name ?? null]);
+    await db.query('UPDATE centres SET name=COALESCE($2,name), city=COALESCE($3,city), address=COALESCE($4,address), phone=COALESCE($5,phone), receipt_prefix=COALESCE($6,receipt_prefix), kind=COALESCE($7,kind), alert_absent=COALESCE($8,alert_absent), alert_marks=COALESCE($9,alert_marks), upi_id=CASE WHEN $10::text IS NULL THEN upi_id ELSE NULLIF($10,\'\') END, upi_name=COALESCE($11,upi_name), marks_daily=COALESCE($12,marks_daily) WHERE id=$1', [req.user.centre_id, b.name, b.city, b.address, b.phone, b.receipt_prefix, b.kind, b.alert_absent ?? null, b.alert_marks ?? null, b.upi_id ?? null, b.upi_name ?? null, b.marks_daily ?? null]);
     await log(db, req, 'Updated centre details', 'centre'); await syncAutoDocs(db, req.user.centre_id);
   });
   res.json({ ok: true });
@@ -51,7 +51,7 @@ r.put('/centre/whatsapp', ...W, async (req, res) => {
     const other = await one('SELECT 1 FROM centres WHERE wa_phone_number_id=$1 AND id<>$2', [b.phone_number_id, req.user.centre_id]);
     if (other) throw bad('That WhatsApp number is already connected to another centre');
   }
-  await q('UPDATE centres SET wa_phone_number_id=$2, wa_token_enc=CASE WHEN $3=\'\' THEN wa_token_enc ELSE $3 END, wa_waba_id=CASE WHEN $4::text IS NULL THEN wa_waba_id ELSE NULLIF($4,\'\') END WHERE id=$1', [req.user.centre_id, b.phone_number_id || null, b.token ? encrypt(b.token) : '', b.waba_id ?? null]);
+  await q('UPDATE centres SET wa_phone_number_id=$2, wa_token_enc=CASE WHEN $3=\'\' THEN wa_token_enc ELSE $3 END, wa_waba_id=CASE WHEN $4::text IS NULL THEN wa_waba_id ELSE NULLIF($4,\'\') END, wa_connected_on=CASE WHEN $2::text IS NOT NULL THEN COALESCE(wa_connected_on, CURRENT_DATE) ELSE wa_connected_on END WHERE id=$1', [req.user.centre_id, b.phone_number_id || null, b.token ? encrypt(b.token) : '', b.waba_id ?? null]);
   await log({ query: q }, req, b.phone_number_id ? 'Connected WhatsApp Business number' : 'Disconnected WhatsApp', 'centre');
   res.json({ ok: true });
 });

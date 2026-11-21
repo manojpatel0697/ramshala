@@ -34,19 +34,31 @@ export const STUDENT_GRACE = 1.2;
 // Monthly counters shown to the owner in Settings, with the limit key in the plan.
 export const METERS = [['alerts', 'alerts', 'WhatsApp alerts to parents'], ['menu', 'menu', 'Parent menu replies'], ['parent_ai', 'parentAiChats', 'Parent AI chats'], ['owner_ai', 'ownerAi', 'Owner AI questions'], ['ocr', 'ocr', 'Marks-sheet photos read']];
 
-/** Effective subscription for a centre row. */
+// Days a new centre gets to set up (classes, students, WhatsApp) before the trial clock starts anyway.
+export const SETUP_DAYS = 14;
+// Summer pause: data kept, app read-only, no alerts. Parents asking on WhatsApp are told the centre is on a break.
+export const PAUSED = { ...PLANS.starter, name: 'Paused', features: [], alerts: 0, menu: 0 };
+
+/**
+ * Effective subscription for a centre row.
+ * Trial: a setup window (until WhatsApp is connected, at most SETUP_DAYS), then TRIAL_DAYS with every Growth feature.
+ */
 export function subscription(c, today = todayISO()) {
-  const trialEnds = addDaysISO(c.trial_started_at, TRIAL_DAYS);
   let status = c.sub_status;
+  const setupEnds = addDaysISO(c.trial_started_at, SETUP_DAYS);
+  const trialStart = c.wa_connected_on && c.wa_connected_on < setupEnds ? c.wa_connected_on : setupEnds;
+  const trialEnds = addDaysISO(trialStart, TRIAL_DAYS);
+  const setup = status === 'trial' && today < trialStart;
   if (status === 'trial' && today >= trialEnds) status = 'expired';
   if (status === 'active' && c.paid_until && today > c.paid_until) status = 'expired';
   const planId = status === 'trial' ? 'growth' : c.plan;
-  const base = status === 'trial' ? TRIAL : PLANS[planId] || PLANS.starter;
+  const base = status === 'trial' ? TRIAL : status === 'paused' ? PAUSED : PLANS[planId] || PLANS.starter;
   // Paid add-ons (set by Theramify in the admin panel) raise the plan's limits.
-  const a = (status !== 'trial' && c.addons) || {};
+  const a = (status === 'active' && c.addons) || {};
   const plan = { ...base, students: base.students + (a.students || 0), parentAiChats: base.parentAiChats + (a.parent_ai || 0), alerts: base.alerts + (a.alerts || 0), branches: base.branches + (a.branches || 0) };
-  const daysLeft = status === 'trial' ? Math.max(0, Math.round((new Date(trialEnds) - new Date(today)) / 864e5)) : null;
-  return { plan: c.plan, effectivePlan: planId, status, started: c.trial_started_at, trialEnds, daysLeft, paidUntil: c.paid_until, limits: plan, readOnly: status === 'expired' || status === 'cancelled' };
+  const days = d => Math.max(0, Math.round((new Date(d) - new Date(today)) / 864e5));
+  const daysLeft = status !== 'trial' ? null : setup ? days(trialStart) + TRIAL_DAYS : days(trialEnds);
+  return { plan: c.plan, effectivePlan: planId, status, setup, setupEnds: setup ? trialStart : null, started: c.trial_started_at, trialEnds, daysLeft, paidUntil: c.paid_until, limits: plan, readOnly: ['expired', 'cancelled', 'paused'].includes(status) };
 }
 export const hasFeature = (sub, f) => sub.limits.features.includes(f);
 

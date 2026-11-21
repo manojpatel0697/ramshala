@@ -99,3 +99,8 @@ test('uploads are versioned; app errors raise an alarm; www redirects to the mai
   d.hasResourceProperties('AWS::CloudFront::Distribution', { DistributionConfig: Match.objectLike({ Aliases: ['ramshala.in', 'www.ramshala.in'] }) });
   assert.match(JSON.stringify(d.findResources('AWS::CloudFront::Function')), /statusCode:301/);
 });
+
+test('server recovers by itself: hardware fault → recover, hung server → reboot', () => {
+  const alarms = JSON.stringify(t.findResources('AWS::CloudWatch::Alarm'));
+  assert.match(alarms, /ec2:recover/); assert.match(alarms, /ec2:reboot/);
+});

@@ -31,6 +31,7 @@ async function centreOn(plan) {
   assert.equal((await o.post('/students', { name: 'Asha Rao', cls: '8th', parentName: 'Mrs Rao', whatsapp: ph('2222'), consent: true })).status, 201);
   assert.equal((await o.post('/students', { name: 'Bala K', cls: '8th', parentName: 'Mr K', whatsapp: ph('3333'), consent: true })).status, 201);
   assert.equal((await o.post('/students', { name: 'Chetan M', cls: '8th', parentName: 'Mr M', whatsapp: ph('4444'), consent: false })).status, 201, 'no consent → no alerts');
+  await o.patch('/centre', { marks_daily: false }); // marks sent straight away here; the 7 pm update has its own test
   assert.equal((await o.put('/centre/whatsapp', { phone_number_id: '10000000' + n, token: 'test-token', waba_id: '20000000' + n })).status, 200);
   const s = (await o.get('/state')).body;
   const cid = s.centres[0].id;
@@ -118,7 +119,8 @@ test('alerts stop at the monthly limit and can be switched off', async () => {
 test('alert templates are submitted to Meta; replies inside 24 h use free text', async () => {
   const { o, s } = await centreOn('plus');
   const r = (await o.post('/centre/whatsapp/templates', {})).body;
-  assert.deepEqual(r.templates.map(x => x.name).sort(), ['ramshala_absent', 'ramshala_consent', 'ramshala_fee_due', 'ramshala_marks', 'ramshala_notice', 'ramshala_receipt']);
+  assert.deepEqual([...new Set(r.templates.map(x => x.name))].sort(), ['ramshala_absent', 'ramshala_consent', 'ramshala_daily', 'ramshala_fee_due', 'ramshala_marks', 'ramshala_notice', 'ramshala_receipt']);
+  assert.equal(r.templates.length, 21, '7 templates × English, Kannada, Hindi');
   // Mrs Rao messaged the centre an hour ago → her alert goes as free text in the open window.
   const p = (await o.get('/state')).body.parents.find(x => x.name === 'Mrs Rao');
   await app.q(`INSERT INTO messages(centre_id,parent_id,phone,direction,status,text,created_at) VALUES ($1,$2,$3,'in','received','hi',now() - interval '1 hour')`, [s.centres[0].id, p.id, p.whatsapp_no.replace(/\D/g, '')]);

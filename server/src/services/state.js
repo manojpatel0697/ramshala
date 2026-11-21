@@ -54,8 +54,8 @@ export async function loadState(centre, user) {
   const usage = Object.fromEntries((await many('SELECT kind, count FROM ai_usage WHERE centre_id=$1 AND month=$2', [cid, monthKey()])).map(x => [x.kind, x.count]));
   const S = {
     live: true, demo: false, seq: 0,
-    centres: [{ id: cid, kind: centre.kind, name: centre.name, city: centre.city, address: centre.address, phone: centre.phone, plan: centre.plan, has_logo: !!centre.logo_key, wa_connected: !!centre.wa_phone_number_id, wa_waba: !!centre.wa_waba_id, alert_absent: centre.alert_absent !== false, alert_marks: centre.alert_marks !== false, upi_id: owner ? centre.upi_id || '' : '', upi_name: owner ? centre.upi_name || '' : '', receipt_prefix: centre.receipt_prefix }],
-    sub: { plan: sub.status === 'trial' ? 'growth' : sub.plan, chosen: sub.plan, status: sub.status, started: sub.started, daysLeft: sub.daysLeft, paidUntil: sub.paidUntil, readOnly: sub.readOnly, features: sub.limits.features, limits: limitsJSON(sub.limits), usage },
+    centres: [{ id: cid, kind: centre.kind, name: centre.name, city: centre.city, address: centre.address, phone: centre.phone, plan: centre.plan, has_logo: !!centre.logo_key, wa_connected: !!centre.wa_phone_number_id, wa_waba: !!centre.wa_waba_id, alert_absent: centre.alert_absent !== false, alert_marks: centre.alert_marks !== false, marks_daily: centre.marks_daily !== false, wa_daily_limit: centre.wa_daily_limit, upi_id: owner ? centre.upi_id || '' : '', upi_name: owner ? centre.upi_name || '' : '', receipt_prefix: centre.receipt_prefix }],
+    sub: { plan: sub.status === 'trial' ? 'growth' : sub.plan, chosen: sub.plan, status: sub.status, setup: sub.setup, setupEnds: sub.setupEnds, started: sub.started, daysLeft: sub.daysLeft, paidUntil: sub.paidUntil, readOnly: sub.readOnly, features: sub.limits.features, limits: limitsJSON(sub.limits), usage },
     users: users.map(u => ({ ...u, phone: owner ? fmtPhone(u.phone) : '' })),
     classes, batches, students, exams, marks, attendance, notices,
     parents: [], student_parents: [], consents: [], fee_plans: [], fee_dues: [], payments: [], leads: [], messages: [],

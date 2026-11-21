@@ -96,7 +96,7 @@ test('consent can be withdrawn and recorded again; without consent the AI does n
   const p = S.parents[1];
   assert.equal((await o.post(`/parents/${p.id}/consent`)).body.consent, false);
   const r = (await o.post('/ai/parent-sim', { parent_id: p.id, q: 'marks?' })).body;
-  assert.equal(r.handover, true); assert.match(r.text, /reply YES/); assert.doesNotMatch(r.text, /\d/, 'no marks or data before consent');
+  assert.equal(r.handover, true); assert.match(r.text, /YES/); assert.doesNotMatch(r.text, /\d/, 'no marks or data before consent');
   assert.equal((await o.post(`/parents/${p.id}/consent`)).body.consent, true);
 });
 

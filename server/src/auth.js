@@ -53,6 +53,7 @@ export function requireOwner(req, _res, next) {
 }
 /** Blocks changes once the trial/subscription has ended (data stays readable and exportable). */
 export function requireWritable(req, _res, next) {
+  if (req.sub?.status === 'paused') return next(new HttpError(402, 'Your centre is on a break (paused plan). Your data is safe. Message Theramify on WhatsApp (+91 80736 69684) to switch back on.', 'subscription'));
   if (req.sub?.readOnly) return next(new HttpError(402, 'Your Ramshala trial or plan has ended. Your data is safe and can be exported — message Theramify on WhatsApp (+91 80736 69684) to continue.', 'subscription'));
   next();
 }

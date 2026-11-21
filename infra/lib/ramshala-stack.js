@@ -286,6 +286,11 @@ LR`,
       metric: new cw.Metric({ namespace: 'AWS/EC2', metricName: 'StatusCheckFailed_System', dimensionsMap: { InstanceId: instance.instanceId }, statistic: 'Maximum', period: cdk.Duration.minutes(1) }),
       threshold: 1, evaluationPeriods: 2, comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
     }).addAlarmAction(new cwActions.Ec2Action(cwActions.Ec2InstanceAction.RECOVER));
+    // The server itself stops responding (e.g. out of memory) → reboot it; the app restarts on boot.
+    new cw.Alarm(this, 'AppReboot', {
+      metric: new cw.Metric({ namespace: 'AWS/EC2', metricName: 'StatusCheckFailed_Instance', dimensionsMap: { InstanceId: instance.instanceId }, statistic: 'Maximum', period: cdk.Duration.minutes(1) }),
+      threshold: 1, evaluationPeriods: 3, comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+    }).addAlarmAction(new cwActions.Ec2Action(cwActions.Ec2InstanceAction.REBOOT));
 
     if (alertEmail) {
       const topic = new sns.Topic(this, 'Alerts', { displayName: 'Ramshala alerts' });
