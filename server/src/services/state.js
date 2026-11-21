@@ -64,7 +64,7 @@ export async function loadState(centre, user) {
   if (!owner) return S;
 
   const [parents, sp, consents, plans, dues, pays, leads, docs, chunks] = await Promise.all([
-    many('SELECT id, name, whatsapp_no, language FROM parents WHERE centre_id=$1', [cid]),
+    many('SELECT id, name, whatsapp_no, language, consent_status, consent_asks, consent_asked_at FROM parents WHERE centre_id=$1', [cid]),
     many('SELECT sp.student_id, sp.parent_id, sp.relation FROM student_parents sp JOIN students s ON s.id=sp.student_id WHERE s.centre_id=$1', [cid]),
     many('SELECT id, parent_id, granted_at, revoked_at, channel FROM consents WHERE centre_id=$1', [cid]),
     many('SELECT id, name, cls, amount, cycle, installments FROM fee_plans WHERE centre_id=$1 ORDER BY cls', [cid]),

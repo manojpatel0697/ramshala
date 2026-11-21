@@ -4,6 +4,12 @@ const LIVE=/^\/app(\/|$)/.test(location.pathname);
 const BLANK=()=>({live:true,demo:false,seq:0,centres:[],users:[],batches:[],students:[],parents:[],student_parents:[],consents:[],attendance:[],exams:[],marks:[],fee_plans:[],fee_dues:[],payments:[],leads:[],messages:[],uploads:[],audit_log:[],knowledge_docs:[],knowledge_chunks:[],notices:[]});
 const CEN=()=>(S&&S.centres&&S.centres[0])||{name:'Sunrise Tutorials',city:'Bengaluru',address:'1st Main Road, Bengaluru',phone:'98765 43210',receipt_prefix:'SR'};
 const CN=()=>CEN().name;
+/* WhatsApp consent of a parent: yes | asked | no | not_asked */
+const cStat=p=>S.consents.some(c=>c.parent_id===p.id&&!c.revoked_at)?'yes':(p.consent_status&&p.consent_status!=='yes'?p.consent_status:'not_asked');
+const C_LBL={yes:['gr','Agreed'],asked:['yl','Waiting for reply'],no:['rd','Said NO'],not_asked:['bl','Not asked yet']};
+const cChip=p=>{const [c,l]=C_LBL[cStat(p)];return`<span class="chip ${c}">${l}</span>`};
+function consentBar(){if(!LIVE||!can('alerts'))return'';const n={yes:0,asked:0,no:0,not_asked:0};S.parents.forEach(p=>n[cStat(p)]++);const open=n.asked+n.no+n.not_asked;
+ return`<div class="card"><div class="row"><b style="color:var(--navy)">WhatsApp consent</b>${Object.keys(n).map(k=>`<span class="chip ${C_LBL[k][0]}">${n[k]} ${C_LBL[k][1].toLowerCase()}</span>`).join('')}<span class="sp"></span>${open?`<button class="btn green sm" data-act="askall">Ask everyone who hasn't agreed</button>`:''}</div><p class="muted" style="margin-top:6px">Parents get one WhatsApp message asking them to reply YES. Only parents who agree get alerts. If someone says NO, talk to them first, then ask again (at most once a day, 3 times in all).</p></div>`}
 /* Plan features (server decides; the app only hides what the plan doesn't include). Demo mode shows everything. */
 const can=f=>!LIVE||!!(S.sub&&(S.sub.features||[]).includes(f));
 const PLAN_OF={alerts:'Starter',voice:'Plus',parent_ai:'Plus',reports:'Plus',enquiries:'Plus',ocr:'Growth',owner_ai:'Growth',at_risk:'Growth'};

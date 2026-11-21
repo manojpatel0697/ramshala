@@ -89,7 +89,7 @@ for (const plan of Object.keys(EXPECT)) {
     assert.deepEqual(rao, ['alert_fee', 'alert_marks', 'alert_notice']);
     assert.ok(out.some(m => m.template === 'alert_absent' && /Bala was marked absent for 8th · Maths/.test(m.text)));
     assert.ok(out.some(m => m.template === 'alert_marks' && /Asha scored 15 \/ 20 in Weekly test \(Maths\)/.test(m.text)));
-    assert.ok(!out.some(m => m.parent_id === pidOf('Mr M')), 'no alerts without consent');
+    assert.ok(!out.some(m => m.parent_id === pidOf('Mr M') && m.template !== 'alert_consent'), 'only the consent request until the parent agrees');
     assert.equal((await o.get('/state')).body.sub.usage.alerts, 6);
 
     // Parent asking on WhatsApp: menu on Starter, AI from Plus.
@@ -118,7 +118,7 @@ test('alerts stop at the monthly limit and can be switched off', async () => {
 test('alert templates are submitted to Meta; replies inside 24 h use free text', async () => {
   const { o, s } = await centreOn('plus');
   const r = (await o.post('/centre/whatsapp/templates', {})).body;
-  assert.deepEqual(r.templates.map(x => x.name).sort(), ['ramshala_absent', 'ramshala_fee_due', 'ramshala_marks', 'ramshala_notice']);
+  assert.deepEqual(r.templates.map(x => x.name).sort(), ['ramshala_absent', 'ramshala_consent', 'ramshala_fee_due', 'ramshala_marks', 'ramshala_notice']);
   // Mrs Rao messaged the centre an hour ago → her alert goes as free text in the open window.
   const p = (await o.get('/state')).body.parents.find(x => x.name === 'Mrs Rao');
   await app.q(`INSERT INTO messages(centre_id,parent_id,phone,direction,status,text,created_at) VALUES ($1,$2,$3,'in','received','hi',now() - interval '1 hour')`, [s.centres[0].id, p.id, p.whatsapp_no.replace(/\D/g, '')]);

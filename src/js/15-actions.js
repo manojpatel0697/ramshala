@@ -92,7 +92,7 @@ const LIVE_ACT={
  logout:async()=>{try{await api('/auth/logout',{body:{}})}catch(e){}U.role=null;S=BLANK();U.auth='login';render()},
  lvpw:async()=>{const a=val('pw0'),b=val('pw1');if(b.length<8)return toast('New password needs at least 8 characters');await run(()=>api('/auth/password',{body:{current:a,next:b}}),'Password changed')},
  savestu:()=>{const n=val('an').trim(),c=val('ac'),pn=val('ap').trim(),w=val('aw').trim();const self=!!(document.getElementById('aself')||{}).checked;if(!n||!w||(!self&&!pn))return toast(self?'Enter the student name and WhatsApp number':'Enter student name, parent name and WhatsApp number');
-  const lead=U.convertLead;run(()=>api('/students',{body:{name:n,cls:c,parentName:pn,self,whatsapp:w,consent:document.getElementById('ak').checked,leadId:lead||undefined}}),r=>{U.adding=false;U.convertLead=null;return r.warn||`${n} added to ${c}`})},
+  const lead=U.convertLead;run(()=>api('/students',{body:{name:n,cls:c,parentName:pn,self,whatsapp:w,consent:document.getElementById('ak').checked,leadId:lead||undefined}}),r=>{U.adding=false;U.convertLead=null;return r.warn||`${n} added to ${c}`+(r.alertText?' · consent request: '+r.alertText:'')})},
  savepay:()=>{const d=S.fee_dues.find(x=>x.id===U.paying);const amt=+val('pa');if(!(amt>0)||amt>bal(d))return toast(`Enter an amount between 1 and ${bal(d)}`);
   run(()=>api('/payments',{body:{due_id:d.id,amount:amt,method:val('pmd')||'Cash',txn_ref:val('prf').trim(),paid_at:val('pdt')||T}}),r=>{U.paying=null;U.receipt=r.id;return'Payment saved · receipt '+r.receipt_no})},
  savelead:()=>{const n=val('ln').trim();if(!n)return toast('Enter a name');run(()=>api('/leads',{body:{name:n,whatsapp:val('lw'),course:val('lc')}}),()=>{U.addingLead=false;return'Enquiry added'})},
@@ -106,6 +106,8 @@ const LIVE_ACT={
  addexam:()=>{const n=val('xn').trim(),d=val('xd'),m=+val('xm');if(!n||!d||!(m>0))return toast('Enter test name, date and max marks');run(()=>api('/exams',{body:{batch_id:val('xb'),name:n,date:d,max_marks:m}}),'Test scheduled')},
  delexam:a=>run(()=>api('/exams/'+a.dataset.id,{method:'DELETE'}),'Test removed'),
  addnotice:()=>{const t=val('nt').trim(),x=val('nx').trim();if(!t||!x)return toast('Add a title and message');const send=!!(document.getElementById('nsend')||{}).checked;run(()=>api('/notices',{body:{title:t,text:x,target:val('ng'),send}}),r=>'Notice posted'+(r.alertText?' · '+r.alertText:' — parents can ask for it on WhatsApp'))},
+ askall:()=>run(()=>api('/parents/ask-consent',{body:{}}),r=>r.alertText),
+ askone:a=>run(()=>api('/parents/ask-consent',{body:{ids:[a.dataset.id]}}),r=>r.alertText),
  feeremind:()=>run(()=>api('/fees/remind',{body:{}}),r=>r.alertText),
  lvalerts:()=>run(()=>api('/centre',{method:'PATCH',body:{alert_absent:!!document.getElementById('alA').checked,alert_marks:!!document.getElementById('alM').checked}}),'Alert settings saved'),
  lvtpl:()=>run(()=>api('/centre/whatsapp/templates',{body:{}}),r=>'Sent to Meta for approval: '+r.templates.map(x=>x.name.replace('ramshala_','')+' '+String(x.status).toLowerCase()).join(', ')),

@@ -64,7 +64,7 @@ export async function createTemplates(centre, templates) {
     const r = await fetch(`https://graph.facebook.com/${config.waGraphVersion}/${centre.wa_waba_id}/message_templates`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${decrypt(centre.wa_token_enc)}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: t.name, language: 'en', category: 'UTILITY', components: [{ type: 'BODY', text: t.body, example: { body_text: [t.example] } }] }),
+      body: JSON.stringify({ name: t.name, language: 'en', category: 'UTILITY', components: [{ type: 'BODY', text: t.body, example: { body_text: [t.example] } }, ...(t.buttons ? [{ type: 'BUTTONS', buttons: t.buttons.map(text => ({ type: 'QUICK_REPLY', text })) }] : [])] }),
     });
     const j = await r.json().catch(() => ({}));
     out.push({ name: t.name, status: r.ok ? (j.status || 'PENDING') : /already exists|duplicate/i.test(j.error?.error_user_msg || j.error?.message || '') ? 'EXISTS' : 'FAILED', error: r.ok ? undefined : j.error?.error_user_msg || j.error?.message });

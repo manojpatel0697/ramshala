@@ -11,6 +11,9 @@ import { loadState } from './state.js';
 import { bumpUsage, usageCount } from './usage.js';
 import { sendText } from './whatsapp.js';
 
+const YES = new Set(['YES', 'Y', 'YA', 'YEAH', 'OK', 'OKAY', 'AGREE', 'HAAN', 'HAA', 'HA', 'HAN', 'JI', 'HOUDU', 'SARI', 'SARIYA']);
+const NO = new Set(['NO', 'N', 'NAHI', 'NAHIN', 'NA', 'ILLA', 'BEDA']);
+
 export async function brainFor(centre, question) {
   const [S, hits] = await Promise.all([loadState(centre, null), question ? vectorHits(centre.id, question) : []]);
   return { S, brain: createBrain(S, { today: todayISO(), kind: centre.kind, centreName: centre.name, centrePhone: centre.phone, centreAddress: [centre.address, centre.city].filter(Boolean).join(', '), vectorHits: hits }) };
@@ -28,6 +31,9 @@ export async function handleInbound(centre, phone, text, opt = {}) {
   // DPDP: "STOP" withdraws WhatsApp consent, "START" gives it again — handled before any AI.
   const keyword = text.trim().toUpperCase().replace(/[^A-Z]/g, '');
   if (parent && ['STOP', 'UNSUBSCRIBE', 'START'].includes(keyword)) return consentKeyword(centre, parent, phone, text, keyword === 'START', opt);
+  // Answer to the consent request ("Reply YES to agree, or NO…"), in English, Hindi or Kannada.
+  if (parent && !parent.consent && YES.has(keyword)) return consentKeyword(centre, parent, phone, text, true, opt);
+  if (parent && !parent.consent && NO.has(keyword)) return consentKeyword(centre, parent, phone, text, false, opt);
   const { brain } = await brainFor(centre, text);
   const aiOn = hasFeature(sub, 'parent_ai') && !sub.readOnly && (await usageCount(centre.id, 'parent_ai')) < sub.limits.parentAiChats;
 
@@ -35,7 +41,7 @@ export async function handleInbound(centre, phone, text, opt = {}) {
     let reply, parentId = null, leadId = null, template;
     if (parent) {
       parentId = parent.id;
-      if (!parent.consent) reply = { text: `Thank you for your message. The ${centre.name} office will get back to you.`, trace: [['No WhatsApp consent on record → owner', 'yl']], handover: true };
+      if (!parent.consent) reply = { text: `Thank you for your message. The ${centre.name} office will get back to you. To get attendance, marks and fee updates here, reply YES.`, trace: [['No WhatsApp consent on record → owner', 'yl']], handover: true };
       else if (aiOn) reply = brain.askParent(parent.id, text);
       else if (!sub.readOnly && (opt.simulated || (await usageCount(centre.id, 'menu')) < sub.limits.menu)) reply = brain.menuParent(parent.id, text);
       else reply = { text: `Thank you for your message. The ${centre.name} office will get back to you.`, trace: [['Monthly menu-reply limit reached → owner', 'yl']], handover: true };
@@ -79,17 +85,23 @@ export async function handleInbound(centre, phone, text, opt = {}) {
   });
 }
 
+/** YES/START → consent recorded. NO/STOP → no consent, and the owner sees it in WhatsApp chats to follow up. */
 async function consentKeyword(centre, parent, phone, text, grant, opt) {
+  const word = text.trim().toUpperCase().replace(/[^A-Z]/g, '');
+  const via = ['STOP', 'UNSUBSCRIBE', 'START'].includes(word) ? word : grant ? 'YES' : 'NO';
   return tx(async db => {
     if (grant && !parent.consent) await db.query('INSERT INTO consents(centre_id,parent_id,channel) VALUES ($1,$2,$3)', [centre.id, parent.id, 'whatsapp']);
     if (!grant && parent.consent) await db.query('UPDATE consents SET revoked_at=CURRENT_DATE WHERE parent_id=$1 AND revoked_at IS NULL', [parent.id]);
-    await audit(db, centre.id, null, `${grant ? 'Consent given' : 'Consent withdrawn'} by ${parent.name} on WhatsApp (${grant ? 'START' : 'STOP'})`, 'consents');
-    const reply = grant ? `Thank you. You will get answers from ${centre.name} on WhatsApp again. Reply STOP at any time to stop.`
-      : `You have been unsubscribed. ${centre.name} will not send automatic WhatsApp replies to this number. Reply START to subscribe again.`;
-    const inMsg = (await db.query(`INSERT INTO messages(centre_id,parent_id,phone,direction,status,text,wa_message_id,simulated) VALUES ($1,$2,$3,'in','received',$4,$5,$6) RETURNING id`, [centre.id, parent.id, phone, text, opt.waMessageId || null, !!opt.simulated])).rows[0];
+    await db.query('UPDATE parents SET consent_status=$2 WHERE id=$1', [parent.id, grant ? 'yes' : 'no']);
+    await audit(db, centre.id, null, `${grant ? 'Consent given' : 'Said no to WhatsApp messages'}: ${parent.name} replied ${via} on WhatsApp`, 'consents');
+    const reply = grant ? `Thank you! You will now get attendance, marks, fee reminders and notices from ${centre.name} here. You can also ask questions any time. Reply STOP to stop.`
+      : via === 'NO' ? `Okay. ${centre.name} will not send you automatic WhatsApp messages. If you change your mind, just reply YES.`
+        : `You have been unsubscribed. ${centre.name} will not send automatic WhatsApp messages to this number. Reply START to subscribe again.`;
+    // A "no" is handed to the owner so they can talk to the parent and ask again.
+    const inMsg = (await db.query(`INSERT INTO messages(centre_id,parent_id,phone,direction,status,text,handover,wa_message_id,simulated) VALUES ($1,$2,$3,'in','received',$4,$5,$6,$7) RETURNING id`, [centre.id, parent.id, phone, text, !grant, opt.waMessageId || null, !!opt.simulated])).rows[0];
     let status = opt.simulated ? 'simulated' : 'sent';
     if (!opt.simulated) { try { const r = await sendText(centre, phone, reply); if (r.skipped) status = 'not_sent'; } catch (e) { status = 'failed'; logger.warn('whatsapp send failed', { centre: centre.id, err: e }); } }
     await db.query(`INSERT INTO messages(centre_id,parent_id,phone,direction,template,status,text,simulated) VALUES ($1,$2,$3,'out','consent_reply',$4,$5,$6)`, [centre.id, parent.id, phone, status, reply, !!opt.simulated]);
-    return { inId: inMsg.id, text: reply, trace: [[grant ? 'Consent given (START)' : 'Consent withdrawn (STOP)', 'or']], handover: false, status };
+    return { inId: inMsg.id, text: reply, trace: [[grant ? `Consent given (${via})` : `No consent (${via}) → owner`, grant ? 'or' : 'yl']], handover: !grant, status };
   });
 }

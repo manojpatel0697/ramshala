@@ -46,6 +46,6 @@ test('parents can reply STOP to withdraw consent and START to give it again', as
   const after = (await o.get('/state')).body;
   assert.ok(after.consents.filter(k => k.parent_id === pid).every(k => k.revoked_at), 'consent revoked');
   assert.equal((await o.post('/ai/parent-sim', { parent_id: pid, q: 'marks?' })).body.handover, true, 'no AI answers without consent');
-  assert.match((await o.post('/ai/parent-sim', { parent_id: pid, q: 'start' })).body.text, /again/);
+  assert.match((await o.post('/ai/parent-sim', { parent_id: pid, q: 'start' })).body.text, /You will now get/);
   assert.ok((await o.get('/state')).body.consents.some(k => k.parent_id === pid && !k.revoked_at));
 });

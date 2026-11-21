@@ -5,12 +5,13 @@
 // a pre-approved "utility" template is used (Meta bills the centre's WhatsApp account, about ₹0.12 each).
 // Only parents with consent on record get alerts (DPDP); every alert counts toward the plan's monthly cap.
 import { logger } from '../logger.js';
-import { many, one, tx } from '../db.js';
+import { many, one, q, tx } from '../db.js';
 import { hasFeature, subscription } from './plans.js';
 import { bumpUsage, usageCount } from './usage.js';
 import { sendTemplate, sendText } from './whatsapp.js';
 
 export const TEMPLATES = {
+  consent: { name: 'ramshala_consent', body: 'Hello from {{1}}! We would like to send you {{2}}\'s attendance, marks, fee reminders and notices on WhatsApp. Reply YES to agree, or NO if you do not want these messages.', example: ['Sunrise Tutorials', 'Rahul'], buttons: ['YES', 'NO'] },
   notice: { name: 'ramshala_notice', body: 'Notice from {{1}}\n\n*{{2}}*\n{{3}}\n\nReply here if you have a question. Reply STOP to stop these messages.', example: ['Sunrise Tutorials', 'Holiday on Monday', 'The centre is closed on Monday. Classes resume on Tuesday.'] },
   absent: { name: 'ramshala_absent', body: 'Attendance update from {{1}}: {{2}} was marked absent for {{3}} on {{4}}. If this is a mistake, please reply to this message. Reply STOP to stop these messages.', example: ['Sunrise Tutorials', 'Rahul', '10th A Maths', '21 Nov'] },
   marks: { name: 'ramshala_marks', body: 'Marks update from {{1}}: {{2}} scored {{3}} in {{4}}. Reply 1 to see all recent marks. Reply STOP to stop these messages.', example: ['Sunrise Tutorials', 'Rahul', '18 / 20', 'Class Test (Maths)'] },
@@ -34,7 +35,7 @@ export function consentingParents(centreId, studentIds) {
  * @returns {Promise<{sent:number, notConnected:number, failed:number, overLimit:number, reason?:string}>}
  */
 export async function sendAlerts(centre, kind, items) {
-  const out = { sent: 0, notConnected: 0, failed: 0, overLimit: 0 };
+  const out = { sent: 0, notConnected: 0, failed: 0, overLimit: 0, sentTo: [] };
   if (!items.length) return out;
   const sub = subscription(centre);
   if (sub.readOnly || !hasFeature(sub, 'alerts')) return { ...out, reason: 'plan' };
@@ -51,7 +52,7 @@ export async function sendAlerts(centre, kind, items) {
       const r = recent ? await sendText(centre, x.phone, text) : await sendTemplate(centre, x.phone, t.name, x.params);
       if (recent) via += ' (free reply window)';
       waId = r.id || null;
-      if (r.skipped) { status = 'not_sent'; out.notConnected++; } else out.sent++;
+      if (r.skipped) { status = 'not_sent'; out.notConnected++; } else { out.sent++; out.sentTo.push(x.parent_id); }
     } catch (e) { status = 'failed'; out.failed++; logger.warn('alert send failed', { centre: centre.id, kind, err: e }); }
     await tx(async db => {
       await db.query(`INSERT INTO messages(centre_id,parent_id,phone,direction,template,status,text,trace,wa_message_id) VALUES ($1,$2,$3,'out',$4,$5,$6,$7,$8)`,
@@ -61,6 +62,30 @@ export async function sendAlerts(centre, kind, items) {
   }
   if (out.overLimit) logger.info('alerts over monthly limit', { centre: centre.id, kind, skipped: out.overLimit });
   return out;
+}
+
+export const MAX_ASKS = 3; // asking more often gets the centre's number blocked/reported
+
+/**
+ * Ask parents on WhatsApp for consent (they reply YES or NO). Skips parents who already agreed,
+ * were asked in the last 24 h, or have been asked MAX_ASKS times.
+ * @returns {Promise<{sent:number, skipped:string[], notConnected:number, failed:number, overLimit:number}>}
+ */
+export async function askConsent(centre, parentIds) {
+  const ps = await many(`SELECT p.*, (SELECT string_agg(split_part(s.name,' ',1), ' and ' ORDER BY s.name) FROM student_parents sp JOIN students s ON s.id=sp.student_id WHERE sp.parent_id=p.id AND s.status='active') AS kids,
+      EXISTS (SELECT 1 FROM consents k WHERE k.parent_id=p.id AND k.revoked_at IS NULL) AS agreed
+    FROM parents p WHERE p.centre_id=$1 AND p.id = ANY($2)`, [centre.id, parentIds]);
+  const skipped = []; const items = [];
+  for (const p of ps) {
+    if (p.agreed) skipped.push(`${p.name}: already agreed`);
+    else if (p.consent_asks >= MAX_ASKS) skipped.push(`${p.name}: already asked ${MAX_ASKS} times — please call them`);
+    else if (p.consent_asked_at && Date.now() - new Date(p.consent_asked_at) < 864e5) skipped.push(`${p.name}: asked in the last 24 hours`);
+    else items.push({ parent_id: p.id, phone: p.whatsapp_no, params: [centre.name, p.kids || p.name] });
+  }
+  // Consent requests go to parents who haven't agreed yet — the one alert that doesn't need prior consent.
+  const r = await sendAlerts(centre, 'consent', items);
+  if (r.sent) await q(`UPDATE parents SET consent_status='asked', consent_asked_at=now(), consent_asks=consent_asks+1 WHERE id = ANY($1)`, [r.sentTo]);
+  return { ...r, skipped };
 }
 
 /** Plain-language summary for the owner, e.g. "WhatsApp sent to 12 parents". */
