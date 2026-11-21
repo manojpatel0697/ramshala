@@ -7,6 +7,8 @@ on:
   pull_request:
 concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
 permissions: { contents: read }
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip # photo-reader CPU binaries are bundled; skip optional GPU downloads
 
 jobs:
   test:
