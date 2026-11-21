@@ -1,51 +1,67 @@
-// Marks-sheet photo → rows. Uses Amazon Textract (AnalyzeDocument, TABLES) on AWS.
-// Each table row is read as: [roll] name ... score. Numbers are matched to the batch's students.
-import { TextractClient, AnalyzeDocumentCommand } from '@aws-sdk/client-textract';
+// Marks-sheet photo → rows, read on our own server (no outside service, no per-photo cost).
+// Engine: PaddleOCR v4 (open source, MIT/Apache-2.0) via ONNX. Steps: straighten the photo,
+// read every text box, group boxes into table rows, then take "name … score" from each row.
+import Ocr from '@gutenye/ocr-node';
+import sharp from 'sharp';
 import { config } from '../config.js';
 import { fuzzy } from './brain.js';
 
-let tx;
-const client = () => (tx ||= new TextractClient({ region: config.awsRegion }));
+export const ocrEnabled = () => config.ocrProvider !== 'none';
 
-export const ocrEnabled = () => config.ocrProvider === 'textract';
+let engine; // loaded once (~1 GB), on the first photo
+let queue = Promise.resolve(); // one photo at a time keeps memory flat
 
-export async function analyze(imageBytes) {
-  if (!ocrEnabled()) { const e = new Error('Photo reading is not switched on for this server.'); e.status = 501; throw e; }
-  return client().send(new AnalyzeDocumentCommand({ Document: { Bytes: imageBytes }, FeatureTypes: ['TABLES'] }));
+/** Tilt of the page in degrees (projection-profile method): the angle where text lines form the sharpest stripes. */
+export async function tiltOf(img) {
+  const m = await sharp(img).metadata(); const cx = Math.round(m.width * 0.15), cy = Math.round(m.height * 0.15); // skip photo edges
+  const { data, info } = await sharp(img).extract({ left: cx, top: cy, width: m.width - 2 * cx, height: m.height - 2 * cy }).grayscale().resize({ width: 400 }).normalise().raw().toBuffer({ resolveWithObject: true });
+  const ink = []; for (let i = 0; i < data.length; i++) if (data[i] < 110) ink.push([(i % info.width) - info.width / 2, Math.floor(i / info.width) - info.height / 2]);
+  let best = 0, top = -1;
+  for (let d = -10; d <= 10; d += 0.25) {
+    const r = d * Math.PI / 180, s = Math.sin(r), c = Math.cos(r), h = new Float64Array(info.height * 2);
+    for (const [x, y] of ink) { const k = Math.round(x * s + y * c + info.height); if (k >= 0 && k < h.length) h[k]++; }
+    let score = 0; for (let k = 1; k < h.length; k++) score += (h[k] - h[k - 1]) ** 2;
+    if (score > top) { top = score; best = d; }
+  }
+  return best;
 }
 
-const textOf = (blk, byId) => (blk.Relationships || []).filter(r => r.Type === 'CHILD').flatMap(r => r.Ids).map(id => byId[id]).filter(b => b && (b.BlockType === 'WORD' || b.BlockType === 'SELECTION_ELEMENT')).map(b => b.Text || '').join(' ').trim();
-const confOf = (blk, byId) => { const w = (blk.Relationships || []).filter(r => r.Type === 'CHILD').flatMap(r => r.Ids).map(id => byId[id]).filter(b => b && b.BlockType === 'WORD'); return w.length ? Math.min(...w.map(b => b.Confidence || 0)) : 0; };
-
-/** Turn a Textract response into [{name, score, conf}] plus any 'out of' and test name found on the page. */
-export function rowsFromTextract(resp) {
-  const blocks = resp.Blocks || []; const byId = Object.fromEntries(blocks.map(b => [b.Id, b]));
-  const lines = blocks.filter(b => b.BlockType === 'LINE').map(b => b.Text).join('\n');
-  const max = +((lines.match(/out\s*of\s*[:-]?\s*(\d{1,3})/i) || [])[1] || 0) || null;
-  const testName = ((lines.match(/test\s*[:-]\s*([A-Za-z0-9 ]{3,30})/i) || [])[1] || '').trim() || null;
+/** Text boxes → lines of text, top to bottom, each read left to right. */
+export function linesFromBoxes(texts) {
+  const items = texts.map(t => { const ys = t.box.map(p => p[1]); return { text: t.text, conf: t.mean, x: Math.min(...t.box.map(p => p[0])), y: (Math.min(...ys) + Math.max(...ys)) / 2, h: Math.max(...ys) - Math.min(...ys) }; }).sort((a, b) => a.y - b.y);
   const rows = [];
-  for (const table of blocks.filter(b => b.BlockType === 'TABLE')) {
-    const cells = (table.Relationships || []).filter(r => r.Type === 'CHILD').flatMap(r => r.Ids).map(id => byId[id]).filter(b => b && b.BlockType === 'CELL');
-    const grid = {}; cells.forEach(c => { (grid[c.RowIndex] ||= {})[c.ColumnIndex] = { text: textOf(c, byId), conf: confOf(c, byId) }; });
-    for (const r of Object.keys(grid).map(Number).sort((a, b) => a - b)) {
-      const cols = Object.keys(grid[r]).map(Number).sort((a, b) => a - b).map(k => grid[r][k]);
-      const nameCell = cols.find(c => /[A-Za-z]{2,}/.test(c.text) && !/^(name|roll|marks?|score|total|sl|no)\b/i.test(c.text));
-      const numCells = cols.filter(c => c !== nameCell && /\d/.test(c.text));
-      const scoreCell = numCells.at(-1);
-      if (!nameCell || !scoreCell) continue;
-      const n = scoreCell.text.replace(/\s+/g, '').match(/\d{1,3}(?:\.5)?/);
-      if (!n) continue;
-      rows.push({ name: nameCell.text.replace(/[^A-Za-z .']/g, '').trim(), score: +n[0], conf: Math.round(Math.min(nameCell.conf, scoreCell.conf)) });
-    }
+  for (const it of items) {
+    const r = rows.at(-1);
+    if (r && Math.abs(it.y - r.y) < Math.max(it.h, r.h) * 0.6) { r.items.push(it); r.y = (r.y + it.y) / 2; r.h = Math.max(r.h, it.h); } else rows.push({ y: it.y, h: it.h, items: [it] });
   }
-  // No table found: fall back to "Name ... 23" lines.
-  if (!rows.length) {
-    for (const l of lines.split('\n')) {
-      const m = l.match(/^\s*(?:\d{1,3}[.)\s]+)?([A-Za-z][A-Za-z .']{1,40}?)\s+(\d{1,3}(?:\.5)?)\s*$/);
-      if (m && !/out of|total|date|batch/i.test(l)) rows.push({ name: m[1].trim(), score: +m[2], conf: 80 });
-    }
+  return rows.map(r => { r.items.sort((a, b) => a.x - b.x); return { text: r.items.map(i => i.text).join(' '), conf: Math.round(100 * Math.min(...r.items.map(i => i.conf))) }; });
+}
+
+/** Lines → [{name, score, conf}] plus any "out of" and test name found on the page. */
+export function rowsFromLines(lines) {
+  const all = lines.map(l => l.text).join('\n');
+  const max = +((all.match(/out\s*of\s*[:-]?\s*(\d{1,3})/i) || [])[1] || 0) || null;
+  const testName = ((all.match(/test\s*[:-]\s*([A-Za-z0-9 ]{3,30})/i) || [])[1] || '').trim() || null;
+  const rows = [];
+  for (const l of lines) {
+    const m = l.text.match(/^\s*(?:\d{1,3}[.)]?\s+)?([A-Za-z][A-Za-z .']{1,40}?)\s+(\d{1,3}(?:\.5)?)\s*$/);
+    if (m && !/out of|total|date|batch|roll|name|marks/i.test(l.text)) rows.push({ name: m[1].trim(), score: +m[2], conf: l.conf });
   }
   return { rows, max, testName };
+}
+
+/** Read a marks-sheet photo. Returns {rows, max, testName}. */
+export function readSheet(imageBytes) {
+  if (!ocrEnabled()) { const e = new Error('Photo reading is not switched on for this server.'); e.status = 501; throw e; }
+  const job = queue.then(async () => {
+    engine ||= await Ocr.create();
+    const upright = await sharp(imageBytes).rotate().toBuffer(); // phone EXIF orientation
+    const clean = await sharp(upright).rotate(await tiltOf(upright), { background: '#ffffff' }).grayscale().normalise().png().toBuffer();
+    const { data, info } = await sharp(clean).toColourspace('srgb').ensureAlpha(1).raw().toBuffer({ resolveWithObject: true }); // RGBA, as the reader expects
+    return rowsFromLines(linesFromBoxes((await engine.detect({ data, width: info.width, height: info.height })).texts));
+  });
+  queue = job.catch(() => {});
+  return job;
 }
 
 /** Build the same review structure the voice parser returns. */

@@ -19,7 +19,7 @@ A product of **Theramify Technologies**, Bengaluru · [theramify.in](https://the
 - **Any day:** batches can run on Sundays too (weekend batches).
 - **Classes are the owner's own:** any class or course name ("Class 6", "8th Std", "PUC 1", "NEET 2027", "Spoken English") with optional sections (A, B, C…) and board. Renaming a class moves its batches, students, fee plan and notices with it. Voice marks and the AI recognise the centre's own class names.
 - **Owner:** dashboard, students, marks & exams, attendance, fees & numbered receipts (PDF), enquiries, notices, WhatsApp chats, teachers & timetable, settings, Owner AI, knowledge, audit log, full data export.
-- **Teachers:** own login (owner creates it, teacher sets their own password at first login). Speak or type marks and absentees, photo of the marks sheet → data (Amazon Textract), tap attendance. Nothing is saved until the teacher confirms. Teachers only see their own classes — no fees, no parent numbers.
+- **Teachers:** own login (owner creates it, teacher sets their own password at first login). Speak or type marks and absentees, photo of the marks sheet → data (read on our own server with open-source PaddleOCR), tap attendance. Nothing is saved until the teacher confirms. Teachers only see their own classes — no fees, no parent numbers.
 - **Parents:** WhatsApp only. Ramshala answers marks, attendance, fees, timings, tests and notices about **their own child**; asking about another child is refused; unsure questions go to the owner. Unknown numbers become admission enquiries.
 - **AI, built in-house (no paid AI API):** a domain "related or not" check, ready-made data answers, and retrieval over the centre's own documents with **pgvector**. Embeddings are made on our own server.
 - **Plans enforced on the server:** Starter (no AI; parents get a numbered WhatsApp menu), Plus, Growth, Pro — student/teacher limits, monthly AI and photo-read limits. When a trial or plan ends the centre becomes read-only (view + export still work).
@@ -132,14 +132,13 @@ The same admin actions are also available over HTTPS: `GET /api/admin/centres` a
 
 | Item | ~USD / month |
 |---|---|
-| EC2 t4g.small (app) + 20 GB disk | 14 |
+| EC2 t4g.medium (app, 4 GB — the photo reader needs ~1 GB) + 20 GB disk | 20 |
 | RDS PostgreSQL db.t4g.micro + 20 GB | 15 |
 | Public IPv4 address | 4 |
 | CloudFront, S3, Secrets Manager, CloudWatch logs | 3–5 |
-| Textract (marks-sheet photos) | ~1.5 per 100 photos |
-| **Total** | **about $36–40 (≈ ₹3,000–3,400)** |
+| **Total** | **about $43–46 (≈ ₹3,800–4,100)** |
 
-There is no NAT gateway or load balancer, which keeps the bill low. AWS Activate credits cover this. Check current prices in the AWS Pricing Calculator; the budget alarm e-mails you at 80% of `monthlyBudgetUsd` (default $40).
+There is no NAT gateway or load balancer, which keeps the bill low. AWS Activate credits cover this. Check current prices in the AWS Pricing Calculator; the budget alarm e-mails you at 80% of `monthlyBudgetUsd` (default $50).
 
 ### Backups and safety
 
@@ -152,7 +151,7 @@ There is no NAT gateway or load balancer, which keeps the bill low. AWS Activate
 ## Notes and limits of this version
 
 - Voice uses the browser's speech recognition (Chrome / Edge). On other browsers teachers type instead.
-- Marks-sheet photos use Amazon Textract (`AnalyzeDocument`, tables). Clear tables of names and marks work best; unclear cells are flagged for the teacher.
+- Marks-sheet photos are read on the app server by PaddleOCR v4 (open source, ONNX): the photo is straightened (tilt found by projection profile), text boxes are grouped into rows, and each row gives a name and a score. No outside service, no per-photo charge. On our 4-sheet test set (tilted, blurred, noisy, 87 rows) it read 99% of rows right in 2–4 s per photo; Tesseract read 61%. Unclear rows are flagged for the teacher.
 - The AI embeddings are a fast in-house hashing model (384 dimensions, same size as bge-small-en), so a neural embedding model can replace it later without changing the database.
 - No online payments (Razorpay) and no outbound WhatsApp automations yet — planned for the next phase.
 - English only.

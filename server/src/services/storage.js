@@ -1,7 +1,7 @@
 // File storage: S3 on AWS (private bucket, server-side encryption), local folder in development.
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { mkdir, writeFile, readFile, rm } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { config } from '../config.js';
 
 let s3;
@@ -28,4 +28,3 @@ export async function deleteFile(key) {
   if (config.storage === 's3') await client().send(new DeleteObjectCommand({ Bucket: config.s3Bucket, Key: key }));
   else await rm(localPath(key), { force: true });
 }
-export const storageInfo = () => (config.storage === 's3' ? `s3://${config.s3Bucket}` : join(config.localUploadDir));

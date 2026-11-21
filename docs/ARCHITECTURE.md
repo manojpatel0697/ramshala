@@ -9,7 +9,7 @@ Browser (owner / teacher)        WhatsApp (parents, adult learners)
    CloudFront ── secret header, CloudFront IPs only ──▶ EC2: Node.js app (Express 5)
                                                            ├── PostgreSQL 17 + pgvector (RDS, private subnets)
                                                            ├── S3 (marks-sheet photos, logos)
-                                                           └── Textract (reads marks-sheet photos)
+                                                              (marks-sheet photos read on the app server: PaddleOCR)
 ```
 
 One Node.js process serves both the web app (`public/`) and the JSON API (`/api`). Everything runs in AWS Mumbai (`ap-south-1`) so data stays in India.

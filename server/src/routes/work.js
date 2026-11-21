@@ -8,7 +8,7 @@ import { audit, bad, forbidden, HttpError, normPhone, notFound, parse } from '..
 import { createBrain } from '../services/brain.js';
 import { brainFor, handleInbound } from '../services/conversation.js';
 import { todayISO } from '../services/dates.js';
-import { analyze, ocrEnabled, reviewFromRows, rowsFromTextract } from '../services/ocr.js';
+import { ocrEnabled, readSheet, reviewFromRows } from '../services/ocr.js';
 import { putFile } from '../services/storage.js';
 import { sniffImage } from '../services/filetype.js';
 import { bumpUsage, usageCount } from '../services/usage.js';
@@ -42,7 +42,7 @@ r.post('/voice/parse', ...W, async (req, res) => {
   res.json(out);
 });
 
-/* Photo of a printed/handwritten marks sheet → rows to review (Amazon Textract). */
+/* Photo of a printed/handwritten marks sheet → rows to review (read on our own server). */
 r.post('/ocr', ...W, needFeature('ocr', 'Photo of marks sheet'), upload.single('photo'), async (req, res) => {
   const f = req.file; const type = f && sniffImage(f.buffer); if (!type || type === 'image/webp') throw bad('Upload a JPG or PNG photo of the marks sheet');
   f.mimetype = type;
@@ -53,10 +53,10 @@ r.post('/ocr', ...W, needFeature('ocr', 'Photo of marks sheet'), upload.single('
   if (used >= req.sub.limits.ocr) throw new HttpError(402, `You have used this month's ${req.sub.limits.ocr} photo reads. Type or speak the marks instead.`);
   const key = `sheets/${req.user.centre_id}/${todayISO()}/${Date.now()}.${f.mimetype === 'image/png' ? 'png' : 'jpg'}`;
   await putFile(key, f.buffer, f.mimetype);
-  let resp;
-  try { resp = await analyze(f.buffer); }
+  let read;
+  try { read = await readSheet(f.buffer); }
   catch (e) { throw new HttpError(e.status || 502, e.status ? e.message : 'Could not read the photo. Try again with a clearer photo.'); }
-  const review = reviewFromRows(rowsFromTextract(resp), await studentsOfCls(req.user.centre_id, b.cls), b.id);
+  const review = reviewFromRows(read, await studentsOfCls(req.user.centre_id, b.cls), b.id);
   await tx(async db => {
     await bumpUsage(db, req.user.centre_id, 'ocr');
     await db.query(`INSERT INTO uploads(centre_id,kind,file_key,text,uploaded_by) VALUES ($1,'photo',$2,$3,$4)`, [req.user.centre_id, key, `${review.rows.length} rows read`, req.user.id]);

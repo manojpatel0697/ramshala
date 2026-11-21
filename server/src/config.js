@@ -25,8 +25,8 @@ export const config = {
   s3Bucket: env.S3_BUCKET || '',
   awsRegion: env.AWS_REGION || 'ap-south-1',
   localUploadDir: env.LOCAL_UPLOAD_DIR || './.uploads',
-  // OCR: 'textract' on AWS, 'none' to switch off
-  ocrProvider: env.OCR_PROVIDER || (env.S3_BUCKET ? 'textract' : 'none'),
+  // Marks-sheet photos are read on this server (PaddleOCR). 'none' switches it off.
+  ocrProvider: env.OCR_PROVIDER || 'paddle',
   // WhatsApp Cloud API (Meta)
   waVerifyToken: env.WA_VERIFY_TOKEN || '',
   waAppSecret: env.WA_APP_SECRET || '',

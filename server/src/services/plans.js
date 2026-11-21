@@ -27,7 +27,6 @@ export const PLANS = {
 // A free trial gets every Growth feature, but anything that costs real money per use is capped
 // so a trial can't run up AWS (photo reading) or Meta (alert template) bills.
 export const TRIAL = { ...PLANS.growth, name: 'Free trial', parentAiChats: 200, ownerAi: 50, ocr: 30, alerts: 100, photoMonths: 1 };
-export const TRIAL_OCR = TRIAL.ocr;
 
 // Extra headroom before hard blocks on students (pricing promises "nothing stops working").
 export const STUDENT_GRACE = 1.2;

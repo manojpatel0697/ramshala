@@ -1,14 +1,5 @@
 const TRIAL_DAYS=2;
 /* 10-landing.js — Landing page: features, pricing, FAQ. */
-const FEATS=[['mic','Marks by voice','Teachers say "10th A maths, Rahul 42, Priya 38, absent Kiran". Ramshala fills the marks and attendance — the teacher checks and confirms.',''],
- ['cam','Photo of the marks sheet','Snap the printed sheet and the scores come in. Unclear numbers are flagged yellow for the teacher.',''],
- ['rupee','Fees without the notebook','Record cash or UPI, part payments and balances. Numbered receipts and fee sheets print as PDF.','a'],
- ['wa','Parents on WhatsApp','Parents ask "How much fee is pending?" or "Is there class Monday?" and get an answer about their own child only.',''],
- ['dash','At-risk alerts','Students whose marks drop and who keep missing class show up before they quietly leave.','a'],
- ['brain','Owner AI','"Who hasn\'t paid this month?" "Average of 10th A in maths?" Answers come from the centre\'s own data.',''],
- ['inbox','Enquiries to admissions','New WhatsApp numbers become leads. Book visits, follow up, and turn a lead into a student in one tap.',''],
- ['print','Report cards & registers','Progress reports with remarks, monthly attendance registers and pending-fee lists, ready to print.','a'],
- ['grid','Timetable, tests & notices','Weekly timetable, scheduled tests and notices that parents can ask for any time.','']];
 const OFFER_SEATS=50;
 const PLANS=[
  {id:'starter',name:'Starter',m:399,y:3990,reg:599,range:'Up to 50 students',max:50,tag:'For home tuitions & small batches',lim:{students:50,teachers:2,branches:1,chats:'Menu only',alerts:300},
@@ -22,15 +13,6 @@ const PLANS=[
 const planFor=n=>PLANS.find(p=>n<=p.max)||null;
 const PLAN_ALL=['2-day free trial with every Growth feature, AI included — no card, no payment details','Free setup and training on Growth and Pro plans','Unlimited batches, fee receipts, PDFs and notices','Teacher confirms every mark — nothing saved by AI alone','Parents need no app and no login — just WhatsApp','Your data is yours: export or delete it anytime','Free updates, no lock-in, cancel anytime'];
 const ADDONS=[['Extra 50 students over your plan limit','₹99 / month','All plans'],['Extra 500 parent WhatsApp AI chats','₹99 / month','Plus, Growth, Pro'],['Extra 1,000 WhatsApp alerts to parents','₹99 / month','All plans'],['Extra branch','₹399 / month','Pro'],['More than 500 students','Custom quote','Pro'],['Meta WhatsApp message charges','Paid by you directly to Meta (about ₹0.12 per alert), no markup','All plans']];
-const FAQS=[['What happens after the 2-day trial?','Nothing is charged automatically. If you like it, pick a plan and we switch your centre on. If not, your trial simply ends and we delete the data on request.'],
- ['Do parents or teachers pay anything?','No. One subscription covers the whole centre. Parents just use WhatsApp; teachers use their own phone.'],
- ['Is there AI on Starter?','No. Starter is the simple plan: teachers tap or type marks, and parents get a WhatsApp menu (reply 1 for marks, 2 for fees, and so on). Voice marks and the WhatsApp AI that understands any question start from Plus.'],
- ['What is a "WhatsApp AI chat"?','One parent question answered by Ramshala on WhatsApp — like "How much fee is pending?". Replies typed by you are not counted.'],
- ['What if my centre grows past the plan?','Nothing stops working. Add 50 students for ₹99/month, or move up a plan — whichever is cheaper for you.'],
- ['Can I change plans later?','Yes, upgrade or downgrade any month. Yearly plans give you 2 months free.'],
- ['Is there a setup fee?','No setup fee on any plan. Starter is self-serve with video guides; Growth and Pro include free setup and training for your owner and teachers.'],
- ['How long does the launch offer last?','It is open to the first '+OFFER_SEATS+' centres that subscribe. Your offer price stays the same for 12 months, then moves to the regular price shown crossed out.'],
- ['Is GST extra?','Prices are shown without GST. GST is added only if applicable to your invoice.']];
 const pricePlan=p=>U.bill==='y'?p.y:p.m;
 const regPlan=p=>U.bill==='y'?p.reg*10:p.reg;
 const WA_TRIAL='https://wa.me/918073669684?text='+encodeURIComponent('Hi, I want to start the 2-day Ramshala free trial for my tuition centre.');

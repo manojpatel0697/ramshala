@@ -3,7 +3,7 @@
 //   Browser / WhatsApp ──HTTPS──▶ CloudFront ──(secret header, CloudFront IPs only)──▶ EC2 (Node.js app, port 8080)
 //                                                                                     ├──▶ RDS PostgreSQL 17 + pgvector (private subnet)
 //                                                                                     ├──▶ S3 (marks-sheet photos, logos)
-//                                                                                     └──▶ Textract (marks-sheet photo reading)
+//                                                                                        (marks-sheet photos are read on the EC2 server itself)
 //
 // No NAT gateway and no load balancer, to keep the monthly bill small. The app code is uploaded as a
 // CDK asset (zip in S3); the instance installs Node.js 22 and runs it under systemd. A new deploy with
@@ -36,8 +36,8 @@ class RamshalaStack extends cdk.Stack {
     const domainName = ctx('domainName') || '';          // e.g. app.ramshala.in (optional)
     const certificateArn = ctx('certificateArn') || '';  // ACM cert in us-east-1 for domainName (optional)
     const alertEmail = ctx('alertEmail') || '';
-    const monthlyBudgetUsd = +(ctx('monthlyBudgetUsd') || 40);
-    const instanceType = ctx('instanceType') || 't4g.small';
+    const monthlyBudgetUsd = +(ctx('monthlyBudgetUsd') || 50);
+    const instanceType = ctx('instanceType') || 't4g.medium'; // 4 GB: the photo reader (PaddleOCR) needs ~1 GB
     const dbInstanceType = ctx('dbInstanceType') || 't4g.micro';
     const allowSignup = String(ctx('allowSignup') ?? 'true');
     const wwwRedirect = String(ctx('wwwRedirect') ?? 'true') === 'true'; // certificate must also cover www.<domain>
@@ -127,7 +127,6 @@ class RamshalaStack extends cdk.Stack {
     appSecret.grantRead(role);
     originSecret.grantRead(role);
     appDbSecret.grantRead(role);
-    role.addToPolicy(new iam.PolicyStatement({ actions: ['textract:AnalyzeDocument', 'textract:DetectDocumentText'], resources: ['*'] }));
 
     const logGroup = new logs.LogGroup(this, 'AppLogs', { logGroupName: `/${id}/app`, retention: logs.RetentionDays.THREE_MONTHS, removalPolicy: cdk.RemovalPolicy.DESTROY });
 
@@ -149,7 +148,7 @@ class RamshalaStack extends cdk.Stack {
       'mkdir -p /opt/ramshala/bin /var/log/ramshala && rm -rf /opt/ramshala/app',
       `aws s3 cp s3://${code.s3BucketName}/${code.s3ObjectKey} /tmp/app.zip --region ${this.region}`,
       'unzip -q /tmp/app.zip -d /opt/ramshala/app && rm /tmp/app.zip',
-      'cd /opt/ramshala/app/server && /usr/local/bin/npm ci --omit=dev --no-audit --no-fund',
+      'cd /opt/ramshala/app/server && ONNXRUNTIME_NODE_INSTALL=skip /usr/local/bin/npm ci --omit=dev --no-audit --no-fund',
       'mkdir -p certs && curl -fsSL https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o certs/rds-global-bundle.pem',
       'chown -R ramshala:ramshala /opt/ramshala /var/log/ramshala',
       // env.sh rebuilds /etc/ramshala.env from Secrets Manager on every (re)start
@@ -189,7 +188,7 @@ chmod 600 /etc/ramshala-admin.env
   echo "AWS_REGION=$R"
   echo "S3_BUCKET=${uploads.bucketName}"
   echo "STORAGE=s3"
-  echo "OCR_PROVIDER=textract"
+  echo "OCR_PROVIDER=paddle"
   echo "ORIGIN_VERIFY=$ORIGIN"
   echo "COOKIE_SECURE=true"
   echo "ALLOW_SIGNUP=${allowSignup}"

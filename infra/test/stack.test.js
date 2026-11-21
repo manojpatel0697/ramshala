@@ -66,13 +66,13 @@ test('secrets are generated, never hard-coded', () => {
 
 test('app server permissions are limited to what it needs', () => {
   const policies = JSON.stringify(t.findResources('AWS::IAM::Policy'));
-  assert.match(policies, /textract:AnalyzeDocument/);
+  assert.doesNotMatch(policies, /textract/, 'photos are read on our own server');
   assert.doesNotMatch(policies, /"Action":"\*"/, 'no wildcard actions');
 });
 
 test('alerts and monthly budget when an e-mail is given; none without', () => {
   t.resourceCountIs('AWS::SNS::Topic', 1);
-  t.hasResourceProperties('AWS::Budgets::Budget', { Budget: Match.objectLike({ BudgetLimit: { Amount: 40, Unit: 'USD' }, TimeUnit: 'MONTHLY' }) });
+  t.hasResourceProperties('AWS::Budgets::Budget', { Budget: Match.objectLike({ BudgetLimit: { Amount: 50, Unit: 'USD' }, TimeUnit: 'MONTHLY' }) });
   t.hasResourceProperties('AWS::CloudWatch::Alarm', { AlarmActions: Match.arrayWith([Match.objectLike({ 'Fn::Join': Match.anyValue() })]), MetricName: 'StatusCheckFailed_System' });
   const quiet = synth({ alertEmail: '' }); quiet.resourceCountIs('AWS::SNS::Topic', 0); quiet.resourceCountIs('AWS::Budgets::Budget', 0);
 });
